@@ -1,3 +1,4 @@
+
 name: Build LUMZA Android APK
 
 on:
@@ -37,16 +38,17 @@ jobs:
           APP_DIR=$(dirname "$APP_BUILD_FILE")
           rm -rf app
           cp -a "$APP_DIR" ./app
+
           APP_BUILD_FILE=$(find app -maxdepth 1 -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)
 
-if [ -z "$APP_BUILD_FILE" ]; then
-  echo "ERROR: App build file not found"
-  exit 1
-fi
+          if [ -z "$APP_BUILD_FILE" ]; then
+            echo "ERROR: App build file not found"
+            exit 1
+          fi
 
-sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
+          sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
-echo "Minimum SDK updated to 24"
+          echo "Minimum SDK update checked"
 
       - name: Set up Java
         uses: actions/setup-java@v4
