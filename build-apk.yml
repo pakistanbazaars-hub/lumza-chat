@@ -1,4 +1,3 @@
-
 name: Build LUMZA Android APK
 
 on:
@@ -6,6 +5,9 @@ on:
   push:
     paths:
       - 'App.zip'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle.properties'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -19,19 +21,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android project
+      - name: Extract Android app
         run: |
           mkdir -p source-archive
           unzip -q App.zip -d source-archive
 
-          PROJECT_FILE=$(find source-archive -name settings.gradle.kts -print -quit)
+          APP_BUILD_FILE=$(find source-archive -type f \( -name build.gradle -o -name build.gradle.kts \) -path '*/app/*' -print -quit)
 
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: settings.gradle.kts not found inside App.zip"
+          if [ -z "$APP_BUILD_FILE" ]; then
+            echo "ERROR: App module not found inside App.zip"
+            find source-archive -maxdepth 4 -type f | head -200
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+          APP_DIR=$(dirname "$APP_BUILD_FILE")
+          rm -rf app
+          cp -a "$APP_DIR" ./app
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -44,27 +49,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: |
-          cd "$PROJECT_DIR"
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
 
-          if [ ! -f gradlew ]; then
-            echo "ERROR: Gradle wrapper not found in Android project"
-            exit 1
-          fi
-
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-
-      - name: Prepare APK artifact
+      - name: Prepare APK
         run: |
           mkdir -p apk-output
-          find source-archive -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} apk-output/ \;
-
-          if [ -z "$(ls -A apk-output)" ]; then
-            echo "ERROR: APK file was not generated"
-            exit 1
-          fi
+          find app/build/outputs/apk/debug -type f -name '*.apk' -exec cp {} apk-output/ \; 2>/dev/null || true
+          test -n "$(ls -A apk-output)" || exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
