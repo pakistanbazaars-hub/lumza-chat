@@ -1,0 +1,28 @@
+LUMZA — GitHub Upload Ready Package
+
+یہ پیکج GitHub repository کے ROOT میں اپلوڈ کرنے کے لیے ترتیب دیا گیا ہے۔
+
+1) اس ZIP کو اپنے کمپیوٹر میں Extract کریں۔
+2) Extract ہونے والے فولڈر کے اندر موجود تمام فائلیں اور فولڈرز منتخب کریں۔
+   خاص طور پر .github فولڈر بھی ضرور شامل کریں۔
+3) GitHub پر اپنی lumza-chat repository کھولیں۔
+4) Add file > Upload files منتخب کریں۔
+5) Extract کیے گئے پیکج کے اندر کی تمام فائلیں GitHub upload صفحے پر ڈالیں۔
+   ایک اضافی outer folder نہ بنائیں؛ app، supabase، .github اور Gradle فائلیں
+   repository کے root میں نظر آنی چاہئیں۔
+6) Commit changes کریں۔
+7) Repository میں Actions کھولیں۔ "Build LUMZA Android APK" workflow منتخب کریں۔
+   اگر خودکار push build شروع نہ ہو تو Run workflow دبائیں۔
+8) کامیاب run کے اندر Artifacts سے LUMZA-debug-APK ڈاؤن لوڈ کریں۔
+
+اہم:
+- یہ ZIP APK نہیں ہے؛ یہ Android source project ہے جسے GitHub Actions APK میں build کرے گا۔
+- یہ debug APK ہوگا، Play Store کے لیے signed release APK نہیں۔
+- Firebase service-account JSON/private key اس ZIP میں شامل نہیں ہے۔
+  اسے GitHub پر اپلوڈ نہ کریں۔ Push notifications کے لیے Firebase credentials
+  بعد میں Supabase Edge Function secrets میں محفوظ کیے جاتے ہیں۔
+- GitHub Actions workflow کو صرف contents: read کی ضرورت ہے۔ اسے repository
+  contents write permission نہیں دی گئی کیونکہ build کو source میں واپس لکھنے
+  کی ضرورت نہیں۔
+- Supabase SQL migrations کو اس پیکج میں برقرار رکھا گیا ہے؛ ان کا اطلاق
+  GitHub پر فائلیں اپلوڈ کرنے سے خودکار طور پر نہیں ہوتا۔

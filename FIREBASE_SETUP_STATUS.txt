@@ -1,0 +1,60 @@
+LUMZA Firebase + Supabase + Incoming Calls + Biometric Lock
+Implementation audit: 2026-12-03
+
+Project identifiers
+- Firebase project: lumza-9fd91
+- Android applicationId: com.lumza.app
+- Supabase project: qqatqulylmpfcmswnrjh
+- Edge Function: lumza-send-call-push
+
+Implementation found in this source package
+1. FCM token registration
+   - Firebase Messaging SDK is configured in app/build.gradle.kts.
+   - LumzaFirebaseMessagingService handles onNewToken().
+   - The Android bridge receives the signed-in Supabase session and registers the FCM token in public.lumza_fcm_device_tokens.
+   - The token is removed from the user's device-token rows on sign-out.
+
+2. Push after outgoing call creation
+   - The web app invokes lumza-send-call-push after inserting a ringing call.
+   - The Edge Function verifies the signed-in caller, checks call ownership/status and the recipient's incoming_calls_enabled preference, then sends a high-priority FCM HTTP v1 data message.
+   - The function is ACTIVE in Supabase, version 2, with JWT verification enabled (verified during this audit).
+
+3. Incoming call while app is backgrounded/closed
+   - Android FirebaseMessagingService handles incoming_call data messages.
+   - It creates a high-priority call notification with a full-screen intent.
+   - The notification includes Accept and Reject actions.
+   - MainActivity stores the pending call action and passes it to the signed-in web app after session restoration.
+   - Android notification and full-screen-intent permissions are declared and the app exposes a settings shortcut for the user to grant them.
+
+4. Fingerprint / device screen-lock protection
+   - AndroidX Biometric is included.
+   - The native BiometricPrompt allows biometric authentication and device credential where supported.
+   - The Settings screen exposes a fingerprint/device-lock toggle.
+   - This is an app-wide lock. Existing per-chat locks continue to use the app PIN.
+
+5. Incoming-call preference
+   - Settings allows users to enable or disable incoming audio/video calls.
+   - The setting is stored in public.lumza_profiles.incoming_calls_enabled.
+   - Supabase schema was checked: the preference column and lumza_fcm_device_tokens table exist.
+
+Supabase secret
+- The user confirmed that FIREBASE_SERVICE_ACCOUNT_JSON was saved in Supabase Edge Function Secrets.
+- The secret value cannot be read back through the dashboard after saving; this package intentionally does not contain the private service-account JSON.
+- Never put the service-account private key in Android assets, HTML, GitHub, or a chat message.
+
+Validation performed on 2026-12-03
+- JavaScript syntax check: PASS (Node --check on the embedded application script).
+- AndroidManifest.xml parse: PASS.
+- google-services.json parse: PASS.
+- Firebase project/package alignment: PASS (lumza-9fd91 / com.lumza.app).
+- Static feature audit: PASS for token registration, push invocation, incoming call notification, Accept/Reject actions, full-screen intent, biometric bridge, and incoming-call preference.
+- Supabase Edge Function: ACTIVE v2, verify_jwt=true.
+- Supabase schema: preference column and device-token table verified.
+
+Not yet verified
+- A Gradle/Android SDK toolchain was not available in this workspace, so an APK build could not be run here.
+- No two-Android-device end-to-end call test has been performed.
+- Full-screen call display depends on the phone's Android version, notification permission, full-screen-intent permission, battery/background restrictions, and manufacturer settings.
+- The Firebase service-account secret was confirmed by the user as saved, but its private value is not retrievable for inspection.
+
+Do not call this production-tested until the APK builds and the two-device test checklist passes.
