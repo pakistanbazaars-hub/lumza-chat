@@ -23,11 +23,14 @@ jobs:
         run: |
           mkdir -p source-archive
           unzip -q App.zip -d source-archive
+
           PROJECT_FILE=$(find source-archive -name settings.gradle.kts -print -quit)
+
           if [ -z "$PROJECT_FILE" ]; then
-            echo "Android project settings.gradle.kts not found"
+            echo "ERROR: settings.gradle.kts not found inside App.zip"
             exit 1
           fi
+
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
       - name: Set up Java
@@ -44,17 +47,28 @@ jobs:
       - name: Build debug APK
         run: |
           cd "$PROJECT_DIR"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
+
+          if [ ! -f gradlew ]; then
+            echo "ERROR: Gradle wrapper not found in Android project"
+            exit 1
+          fi
+
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p apk-output
+          find source-archive -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} apk-output/ \;
+
+          if [ -z "$(ls -A apk-output)" ]; then
+            echo "ERROR: APK file was not generated"
+            exit 1
           fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LUMZA-debug-APK
-          path: source-archive/**/build/outputs/apk/debug/*.apk
-          if-no-files-fou
-          nd: error
+          path: apk-output/*.apk
+          if-no-files-found: error
