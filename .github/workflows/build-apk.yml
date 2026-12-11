@@ -46,12 +46,10 @@ jobs:
             exit 1
           fi
 
+          python3 v89/apply.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           echo "Minimum SDK update checked"
-
-      - name: Apply exact V89 source
-        run: python3 v89/apply.py
 
       - name: Set up Java
         uses: actions/setup-java@v4
