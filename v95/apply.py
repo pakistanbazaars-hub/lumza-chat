@@ -22,7 +22,7 @@ def runtime_rep(old,new):
  assert runtime.count(old)==1, (old[:90],runtime.count(old))
  runtime=runtime.replace(old,new,1)
 runtime=Path('v95/runtime.js').read_text()
-runtime_rep("v95PaintQueued=false;", "v95PaintQueued=false,v96RefreshPending=false,v96PendingSent=new Map();")
+runtime_rep("v95Bubble=null,v95PaintQueued=false;", "v95Bubble=null,v95PaintQueued=false,v96RefreshPending=false,v96PendingSent=new Map();")
 runtime_rep("v95Owner=owner;v95Watch=new Map();", "v95Owner=owner;v95Watch=new Map();v96PendingSent.clear();")
 runtime_rep("rec=v95Watch.get(cid);", "rec=v95Watch.get(cid)||(window.v57SpecialNoPreview?.(cid,owner)?{state:0}:null);")
 runtime_rep("v95Watch.delete(cid);v95Watch.set(cid,{state,latest,stamp});", "v95Watch.delete(cid);v95Watch.set(cid,{state,latest,stamp});if(!prior&&v19VisibleChatList()&&cachedDirectory?.length)renderDirectory(cachedDirectory);")
