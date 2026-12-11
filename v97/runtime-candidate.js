@@ -31,7 +31,7 @@ window.v97BeforeChat=async(user,group)=>{
  if(!valid())return false;
  if(state?.status==='off')return true;
  if(state?.status==='offered'){
-  const answer=await ask('Optional Message Code Lock','An administrator has offered a code lock for this chat. If you enable it, incoming messages from this chat partner wait until you type the code in the normal chat message box and tap Send. Push alerts for this chat are paused. Read messages are removed from your own chat history when you leave. You can turn it off at any time. Normal chatting remains available if you decline.',[['Agree & enable','agree'],['Continue without lock','decline'],['Cancel',null]]);
+  const answer=await ask('Optional Message Code Lock','An administrator has offered a code lock for this chat. If you enable it, incoming messages from this chat partner wait until you type the code in the normal chat message box and tap Send. Push alerts for this chat are paused. Released messages remain in your chat history when you leave. You can turn it off at any time. Normal chatting remains available if you decline.',[['Agree & enable','agree'],['Continue without lock','decline'],['Cancel',null]]);
   if(!valid()||!answer)return false;
   if(answer==='decline'){try{await rpc('revoke',peer);}catch{}return true;}
   try{state=await rpc('agree',peer,state.offer);}catch(e){alert(e.message||'Could not save consent');return false;}
