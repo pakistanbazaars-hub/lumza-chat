@@ -1,0 +1,5 @@
+#messages .v95ReadMarker{flex:none;pointer-events:none}
+#messages .v95ReadMarker .v95ReadText{color:#26d366!important}
+#messages .v95ReadMarker small{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.v95Bell{width:16px;height:16px;color:#26d366;vertical-align:middle;flex:none}
+.v95ReadBell{position:fixed;z-index:2147483001;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;background:#153d28;color:#54ed91;border:1px solid #26d366;border-radius:22px;padding:9px 15px;font-size:14px;pointer-events:none;white-space:nowrap}
