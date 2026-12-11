@@ -8,6 +8,10 @@ def replace(a,b):
  s=s.replace(a,b,1)
 replace('async function openChat(user, groupConversation=null,routeOptions=null){','async function openChat(user, groupConversation=null,routeOptions=null){\n if(window.v97BeforeChat && !await window.v97BeforeChat(user,groupConversation))return;')
 replace('window.v36Exit?.(activeConversation);window.v91SecureClose?.();','window.v97LeaveChat?.();window.v36Exit?.(activeConversation);window.v91SecureClose?.();')
+# Check the typed command before translation, pending bubble, upload or insertion.
+replace('if((!typed&&!file)||!conv||!userId)return;',"""if((!typed&&!file)||!conv||!userId)return;
+ if(window.v99HandleComposer && await window.v99HandleComposer(typed,file,conv,userId))return;
+ if(me?.id!==userId||activeConversation!==conv)return;""")
 runtime=Path('v97/runtime-candidate.js').read_text()
 subprocess.run(['node','--check'],input=runtime.encode(),check=True)
 s+='\n<script id="v97CodeLockCandidate">\n'+runtime+'\n</script>\n'
