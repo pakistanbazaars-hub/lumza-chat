@@ -17,7 +17,7 @@ function validate(x){
 }
 function apply(x){
  current=x;
- style.textContent=(x.chatTextPx===16?"":"#messages .bubble{font-size:"+x.chatTextPx+"px!important}")+(x.contactTextPx===16?"":"#userList .contact strong{font-size:"+x.contactTextPx+"px!important}");
+ style.textContent=(x.chatTextPx===16?"":"#messages .bubble{font-size:"+x.chatTextPx+"px!important}")+(x.contactTextPx===16?"":"#userList .contact b{font-size:"+x.contactTextPx+"px!important}");
 }
 Object.defineProperty(window,"v90PublicSettings",{get:()=>current,configurable:false});
 try{const cached=validate(JSON.parse(localStorage.getItem(key)||"null"));if(cached)apply(cached);}catch(_){}
