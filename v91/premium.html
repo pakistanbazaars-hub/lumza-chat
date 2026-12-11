@@ -1,0 +1,37 @@
+<script id="v91PremiumNavigation">
+(()=>{
+"use strict";
+const q=id=>document.getElementById(id);
+const make=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
+function button(text,fn){const b=make("button",text);b.type="button";b.className="btn";b.onclick=fn;return b;}
+let dialog=null;
+function close(){if(dialog?.open)dialog.close();dialog?.remove();dialog=null;}
+function create(title){close();const d=make("dialog");d.className="v36Premium";d.style.cssText="max-width:94vw;width:440px;max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box";dialog=d;d.append(button("‹ Back",close),make("h2",title));d.addEventListener("cancel",e=>{e.preventDefault();close();});d.addEventListener("close",()=>{d.remove();if(dialog===d)dialog=null;});document.body.append(d);d.showModal();return d;}
+function timer(){if(!me?.id||!activeConversation||activeUser?.group)return;const d=create("Disappearing Messages");const body=make("div");d.append(body);v34TimerPage(body);}
+window.v91TimerPicker=async()=>{
+ if(!me?.id||activeCall)return;
+ const owner=me.id;
+ const d=create("Disappearing Messages");
+ const status=make("p","Checking Premium…");d.append(status);
+ try{
+ const {data,error}=await sb.rpc("lumza_v43_numbers",{p_kind:"timer",p_action:"state"});
+ if(error)throw error;if(dialog!==d||me?.id!==owner)return;
+ if(!data?.approved){status.textContent="Premium approval is required for short timers.";d.append(button("View Premium Offers",()=>{close();window.v43OpenOffers?.();}));return;}
+ status.textContent="Select any contact. Each chat can have its own timer.";
+ const search=make("input");search.type="search";search.placeholder="Search name or number";search.style.width="100%";d.append(search);
+ const list=make("div");d.append(list);
+ const render=()=>{if(dialog!==d||owner!==me?.id)return;list.replaceChildren();const term=search.value.trim().toLowerCase();
+ for(const u of cachedDirectory||[]){if(!u?.user_id||u.user_id===owner||u.group||window.f76IsHidden?.(u,null)||f1058Blocked(u.user_id,chatOrderCache.byPeer[u.user_id]))continue;
+ const name=publicLabel(u),number=String(u.agent_number||u.public_display_phone||u.phone||"");if(!(name+" "+number).toLowerCase().includes(term))continue;
+ const b=button(name+(number?" — "+number:""),async()=>{if(owner!==me?.id||activeCall)return;close();try{await openChat(u);if(owner===me?.id&&activeUser?.user_id===u.user_id&&activeConversation)timer();}catch(e){f1013Toast(e.message||"Unable to open chat");}});b.style.cssText="width:100%;text-align:left;margin:4px 0";list.append(b);}
+ if(!list.children.length)list.append(make("p","No matching contacts."));};
+ search.oninput=render;render();void loadUsers().then(render).catch(()=>{});
+ }catch(e){if(dialog===d)status.textContent=e.message||"Could not check Premium.";}
+};
+const menu=q("fix2Menu");if(menu&&!q("v91TimerMenu")){
+ const anchor=[...menu.children].find(b=>b.getAttribute("aria-label")==="LUMZA Settings")||[...menu.children].find(b=>b.textContent.trim()==="Settings");
+ if(anchor){const b=button("Disappearing Messages",()=>window.lumzaOpenHomeMenuPage?window.lumzaOpenHomeMenuPage(()=>window.v91TimerPicker()):window.v91TimerPicker());b.id="v91TimerMenu";b.setAttribute("aria-label","Disappearing Messages");
+ const label=make("span","Disappearing Messages");label.className="f1144Label";const icon=make("span","◷");icon.className="f1144Icon";const arrow=make("span","›");arrow.className="f1144Arrow";b.replaceChildren(icon,label,arrow);anchor.after(b);}
+}
+})();
+</script>
