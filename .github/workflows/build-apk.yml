@@ -50,6 +50,7 @@ jobs:
           python3 v90/apply.py
           python3 v91/apply.py
           python3 v92/apply.py
+          python3 v93/apply.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           echo "Minimum SDK update checked"
@@ -77,6 +78,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V92-debug-APK
+          name: LUMZA-V93-debug-APK
           path: apk-output/*.apk
           if-no-files-found: error
