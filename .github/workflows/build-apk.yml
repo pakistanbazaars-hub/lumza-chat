@@ -10,6 +10,7 @@ on:
       - 'v97/runtime-candidate.js'
       - 'v97/apply-candidate.py'
       - 'v98/**'
+      - 'v99/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
@@ -86,6 +87,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V98-Share-Chat-APK
+          name: LUMZA-V99-Moto-Chat-APK
           path: apk-output/*.apk
           if-no-files-found: error
