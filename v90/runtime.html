@@ -1,0 +1,43 @@
+<script id="v90RemoteSettings">
+(()=>{
+"use strict";
+const endpoint="https://raw.githubusercontent.com/pakistanbazaars-hub/lumza-chat/main/updates/v90.json";
+const key="lumza_v90_public_settings";
+const defaults=Object.freeze({schema:1,revision:0,chatTextPx:16,contactTextPx:16,sharePrompt:"Choose a chat to share photo",sharePollMs:500});
+const allowed=Object.keys(defaults);
+let current=defaults, running=false, last=0;
+const style=document.createElement("style");style.id="v90PublicSettingsStyle";document.head.append(style);
+function validate(x){
+ if(!x||typeof x!=="object"||Array.isArray(x)||Object.keys(x).length!==allowed.length||!allowed.every(k=>Object.hasOwn(x,k)))return null;
+ if(x.schema!==1||!Number.isSafeInteger(x.revision)||x.revision<1)return null;
+ if(!Number.isInteger(x.chatTextPx)||x.chatTextPx<14||x.chatTextPx>22||!Number.isInteger(x.contactTextPx)||x.contactTextPx<14||x.contactTextPx>22)return null;
+ if(typeof x.sharePrompt!=="string"||x.sharePrompt.length<1||x.sharePrompt.length>80||/[\x00-\x1f\x7f<>]/.test(x.sharePrompt))return null;
+ if(!Number.isInteger(x.sharePollMs)||x.sharePollMs<500||x.sharePollMs>5000)return null;
+ return Object.freeze(Object.fromEntries(allowed.map(k=>[k,x[k]])));
+}
+function apply(x){
+ current=x;
+ style.textContent=(x.chatTextPx===16?"":"#messages .bubble{font-size:"+x.chatTextPx+"px!important}")+(x.contactTextPx===16?"":"#userList .contact strong{font-size:"+x.contactTextPx+"px!important}");
+}
+Object.defineProperty(window,"v90PublicSettings",{get:()=>current,configurable:false});
+try{const cached=validate(JSON.parse(localStorage.getItem(key)||"null"));if(cached)apply(cached);}catch(_){}
+async function sync(){
+ if(running||document.hidden||Date.now()-last<30000)return;
+ running=true;last=Date.now();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
+ try{
+ const r=await fetch(endpoint,{credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",signal:controller.signal});
+ if(!r.ok)return;
+ const reader=r.body?.getReader();if(!reader)return;let total=0;const chunks=[];
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>4096){await reader.cancel();return;}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
+ const next=validate(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
+ if(!next||next.revision<=current.revision)return;
+ apply(next);try{localStorage.setItem(key,JSON.stringify(next));}catch(_){}
+ }catch(_){}finally{clearTimeout(timer);running=false;}
+}
+void sync();setInterval(()=>void sync(),60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void sync();});
+window.addEventListener("online",()=>void sync());
+})();
+</script>
