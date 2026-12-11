@@ -1,0 +1,13 @@
+<script id="v91SecureChat">
+(()=>{
+"use strict";
+let target=null,last=null,busy=false,epoch=0;
+function set(owner,flag){const key=owner+":"+flag;if(last===key)return;try{window.LUMZAAndroid?.v91SecureChat(owner,flag);last=key;}catch(_){}}
+window.v91SecureOpen=(owner,cid)=>{target={owner,cid,clean:null};++epoch;last=null;set(owner,true);void verify();};
+window.v91SecureState=(owner,cid,clean)=>{if(target?.owner!==owner||target.cid!==cid)return;target.clean=!!clean;set(owner,!!clean&&!activeCall);};
+window.v91SecureClose=()=>{const owner=target?.owner||me?.id||"";target=null;++epoch;last=null;set(owner,false);};
+async function verify(){if(busy||!target||document.hidden)return;const t=target,e=epoch;busy=true;
+try{const {data,error}=await sb.rpc("lumza_v36_state",{p_conversation:t.cid}).abortSignal(AbortSignal.timeout(6000));if(!error&&epoch===e&&target===t&&me?.id===t.owner){t.clean=data?.limit>0;set(t.owner,t.clean&&!activeCall);}}catch(_){}finally{busy=false;}}
+setInterval(()=>{if(!target)return;if(me?.id!==target.owner||!chatHistoryOpen||activeConversation!==target.cid){window.v91SecureClose();return;}set(target.owner,target.clean!==false&&!activeCall);if(target.clean===null)void verify();},250);
+})();
+</script>
