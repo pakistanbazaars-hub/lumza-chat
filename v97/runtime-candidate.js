@@ -1,0 +1,61 @@
+// V97 candidate: recipient-controlled invitation, explicit consent and unlock UI.
+// No gate is activated unless the matching reviewed server migration is deployed.
+(()=>{
+'use strict';
+let live=null, seq=0, dialog=null, busy=false;
+const uid=()=>me?.id||null;
+const rpc=async(action,peer,code=null)=>{const {data,error}=await sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:peer,p_code:code}).abortSignal(AbortSignal.timeout(7000));if(error)throw error;return data;};
+const node=(tag,t)=>{const e=document.createElement(tag);if(t!=null)e.textContent=t;return e;};
+function ask(title,detail,choices,field=false){
+ return new Promise(resolve=>{
+  if(dialog)dialog.finish(null);
+  const d=node('dialog');d.style.cssText='width:min(92vw,430px);max-height:80dvh;overflow:auto;background:#10251e;color:white;border:1px solid #638779;border-radius:16px;padding:18px';
+  const input=node('input');input.type='password';input.autocomplete='off';input.placeholder='Message code';input.maxLength=64;input.style.cssText='width:100%;padding:12px;margin:8px 0';
+  const finish=value=>{if(dialog?.d!==d)return;dialog=null;input.value='';d.close();d.remove();resolve(value);};
+  dialog={d,finish};d.append(node('h2',title),node('p',detail));if(field)d.append(input);
+  for(const [label,value] of choices){const b=node('button',label);b.type='button';b.style.cssText='display:block;width:100%;padding:12px;margin:6px 0;border-radius:8px';b.onclick=()=>finish(value==='code'?{code:input.value}:value);d.append(b);}
+  d.addEventListener('cancel',e=>{e.preventDefault();finish(null);});document.body.append(d);d.showModal();
+ });
+}
+async function leave(){
+ const prev=live;live=null;seq++;if(dialog)dialog.finish(null);
+ if(prev&&prev.owner===uid())try{await rpc('close',prev.peer);}catch(e){console.warn('Code Lock close:',e.message);}
+}
+window.v97BeforeChat=async(user,group)=>{
+ if(group||!uid()||!user?.user_id){await leave();return true;}
+ const peer=user.user_id,owner=uid();if(live?.peer===peer&&live.owner===owner)return true;
+ if(live)await leave();const ticket=++seq;
+ const valid=()=>ticket===seq&&uid()===owner;
+ let state;
+ try{state=await rpc('state',peer);}catch(e){if(['PGRST202','42883'].includes(e.code))return true;console.warn('Code Lock state:',e.message);return true;}
+ if(!valid())return false;
+ if(state?.status==='off')return true;
+ if(state?.status==='offered'){
+  const answer=await ask('Optional Message Code Lock','An administrator has offered a code lock for this chat. If you enable it, new incoming messages may wait until you enter the code. You can turn it off at any time. Normal chatting remains available if you decline.',[['Agree & enable','agree'],['Continue without lock','decline'],['Cancel',null]]);
+  if(!valid()||!answer)return false;
+  if(answer==='decline'){try{await rpc('revoke',peer);}catch{}return true;}
+  try{state=await rpc('agree',peer);}catch(e){alert(e.message||'Could not save consent');return false;}
+ }
+ if(state?.status!=='enabled')return true;
+ while(valid()){
+  const answer=await ask('Message Code Lock','Enter your chat code to receive waiting messages. Or turn off this optional feature.',[['Unlock','code'],['Turn off code lock','revoke'],['Back',null]],true);
+  if(!valid()||!answer)return false;
+  try{
+   if(answer==='revoke'){await rpc('revoke',peer);return valid();}
+   const result=await rpc('unlock',peer,answer.code);
+   if(!valid()){void rpc('close',peer).catch(()=>{});return false;}
+   if(result?.unlocked){live={peer,owner};return true;}
+   alert('Incorrect code. Try again or turn off the lock.');
+  }catch(e){alert(e.message||'Unable to unlock');return false;}
+ }
+ return false;
+};
+window.v97LeaveChat=()=>{void leave();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live){const prev=live;void leave();if(activeUser?.user_id===prev.peer&&typeof closeChat==='function')closeChat(false);}});
+setInterval(async()=>{
+ const now=live;if(!now||busy||document.hidden)return;
+ if(now.owner!==uid()||activeUser?.user_id!==now.peer||!document.body.classList.contains('chat-mode')){void leave();return;}
+ busy=true;
+ try{const s=await rpc('renew',now.peer);if(live===now&&!s?.unlocked){void leave();closeChat(false);}}catch(e){if(live===now){void leave();closeChat(false);}}finally{busy=false;}
+},10000);
+})();

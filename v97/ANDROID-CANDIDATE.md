@@ -1,0 +1,2 @@
+# V97 Android integration candidate
+The Android build contains the recipient invitation, consent, code entry, revoke and close/renew hooks. The deployed backend has only draft configuration. The new lumza_v97_recipient API and delivery/push/receipt gating are NOT yet deployed, and this build must not be described as the final Moto feature. No production message or premium settings are modified. The build is for Android integration verification only.
