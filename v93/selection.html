@@ -1,0 +1,33 @@
+<style id="v93SelectionStyle">
+:root{--v93-delete-red:#ff4545;--v93-delete-bg:#b91c1c;--v93-select-wash:rgba(36,116,95,.27)}
+#activeChatPanel .v93SelectionLayer{position:absolute;z-index:7;overflow:hidden;pointer-events:none;contain:strict}
+#activeChatPanel .v93SelectedRow{position:absolute;left:0;right:0;background:var(--v93-select-wash);pointer-events:none;display:flex;align-items:center}
+#activeChatPanel .v93SelectTick{position:absolute;top:50%;transform:translateY(-50%);width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--v93-delete-red);color:#fff;font:900 15px/1 system-ui;text-shadow:0 1px 2px #0005;box-shadow:0 0 0 2px #0003}
+#activeChatPanel .v93SelectTick.v93Left{left:6px}
+#activeChatPanel .v93SelectTick.v93Right{right:6px}
+html body #activeChatPanel #messages .bubble.f1072picked{outline:0!important;box-shadow:none!important}
+.f1072select button.v93Destructive,#messageActionMenu button.v93Destructive{color:var(--v93-delete-red)!important;font-weight:700!important}
+.f1072dialog button.v93Destructive,#lumzaV26Dialog.v93DeleteConfirm button:last-child{background:var(--v93-delete-bg)!important;color:#fff!important;border:0!important;border-radius:10px!important;font-weight:700!important}
+</style>
+<script id="v93SelectionSettings">
+(()=>{
+"use strict";
+const url="https://raw.githubusercontent.com/pakistanbazaars-hub/lumza-chat/main/updates/v93-selection.json",key="lumza_v93_public_selection";
+let revision=0,busy=false,last=0;
+function accept(x){
+ if(!x||Object.keys(x).length!==4||x.schema!==1||!Number.isSafeInteger(x.revision)||x.revision<=revision||!/^#[0-9a-f]{6}$/i.test(x.deleteColor)||!/^#[0-9a-f]{6}$/i.test(x.selectionColor))return;
+ const rgb=x.deleteColor.slice(1).match(/../g).map(v=>parseInt(v,16)),wash=x.selectionColor.slice(1).match(/../g).map(v=>parseInt(v,16));
+ document.documentElement.style.setProperty("--v93-delete-red",x.deleteColor);
+ document.documentElement.style.setProperty("--v93-delete-bg","rgb("+rgb.map(v=>Math.round(v*.72)).join(",")+")");
+ document.documentElement.style.setProperty("--v93-select-wash","rgba("+wash.join(",")+",.27)");
+ revision=x.revision;
+ try{localStorage.setItem(key,JSON.stringify(x));}catch(_){}
+}
+try{accept(JSON.parse(localStorage.getItem(key)||"null"));}catch(_){}
+async function sync(){
+ if(busy||document.hidden||Date.now()-last<30000)return;busy=true;last=Date.now();const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);
+ try{const r=await fetch(url,{credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store",redirect:"error",signal:c.signal});if(!r.ok||!r.body)return;const reader=r.body.getReader();let n=0,parts=[];try{for(;;){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>2048){await reader.cancel();return;}parts.push(value);}}finally{reader.releaseLock();}const bytes=new Uint8Array(n);let off=0;for(const p of parts){bytes.set(p,off);off+=p.length;}accept(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));}catch(_){}finally{clearTimeout(t);busy=false;}
+}
+void sync();setInterval(sync,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)void sync();});window.addEventListener("online",sync);
+})();
+</script>
