@@ -1,0 +1,17 @@
+name: V97 prototype checks (not APK)
+on:
+  push:
+    branches: [v97-message-code-lock-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check v97/admin-draft.js
+      - run: node v97/prototype/test.mjs
