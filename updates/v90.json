@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "chatTextPx": 16,
+  "contactTextPx": 16,
+  "sharePrompt": "Choose a chat to share photo",
+  "sharePollMs": 500
+}
