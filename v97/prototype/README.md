@@ -1,0 +1,3 @@
+# V97 prototype upload
+The prototype state machine and tests from the integration draft ZIP are included here. Run node v97/prototype/test.mjs.
+These are isolated tests, not production delivery enforcement. The existing App.zip and main branch must remain unchanged. The original large binary ZIP and extracted standalone HTML files are not uploaded by this commit. Before a release, integrate recipient consent, pending delivery, receipt gating, notification deduplication, and read-only cleanup with the actual application and verify using consenting test accounts. The previous V96 APK remains the release baseline.
