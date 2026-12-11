@@ -16,5 +16,5 @@ for raw in re.findall(r'<script(?:\\s[^>]*?)?>([\\s\\S]*?)</script\\s*>',s,re.I)
 p.write_text(s)
 p=Path('app/build.gradle.kts'); k=p.read_text()
 assert k.count('versionCode = 160')==1 and k.count('versionName = "1.2.157"')==1
-p.write_text(k.replace('versionCode = 160','versionCode = 161').replace('versionName = "1.2.157"','versionName = "1.2.158"'))
+p.write_text(k.replace('versionCode = 160','versionCode = 162').replace('versionName = "1.2.157"','versionName = "1.2.159"'))
 print('V97 candidate: recipient consent/unlock hooks; backend activation requires review')

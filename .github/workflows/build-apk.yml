@@ -84,6 +84,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V97-CANDIDATE-not-final-APK
+          name: LUMZA-V97-1-Moto-integration-test-APK
           path: apk-output/*.apk
           if-no-files-found: error

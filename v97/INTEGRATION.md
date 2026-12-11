@@ -1,0 +1,1 @@
+V97.1 integrates consent-scoped recipient API, pending visibility, receipt RLS and push-job suppression, read cleanup on close. No accounts enrolled. Existing chat expiry and sender delete-for-everyone still apply. Verify on consenting test devices before final release; old-client compatibility and actual read receipts need device tests.
