@@ -16,5 +16,5 @@ for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
 p.write_text(s)
 p=Path('app/build.gradle.kts');k=p.read_text()
 assert k.count('versionCode = 162')==1 and k.count('versionName = "1.2.159"')==1
-p.write_text(k.replace('versionCode = 162','versionCode = 163').replace('versionName = "1.2.159"','versionName = "1.2.160"'))
+p.write_text(k.replace('versionCode = 162','versionCode = 164').replace('versionName = "1.2.159"','versionName = "1.2.161"'))
 print('V98: native shares of files, photos and text use normal chat directory; explicit Send retained')
