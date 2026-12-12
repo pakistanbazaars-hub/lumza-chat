@@ -12,6 +12,7 @@ on:
       - 'v98/**'
       - 'v99/**'
       - 'v100/**'
+      - 'v101/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
@@ -62,6 +63,7 @@ jobs:
           python3 v97/apply-candidate.py
           python3 v98/apply.py
           python3 v100/apply.py
+          python3 v101/apply.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           echo "Minimum SDK update checked"
@@ -89,6 +91,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V100-Moto-Privacy-APK
+          name: LUMZA-V101-Chat-Navigation-APK
           path: apk-output/*.apk
           if-no-files-found: error
