@@ -1,0 +1,22 @@
+<style id="v98Composer">
+html body.chat-mode #activeChatPanel #messageInput{font-size:19px!important;line-height:26px!important;letter-spacing:normal!important}
+#v98EmojiStrip{box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;overflow-x:auto;gap:3px;min-height:40px;background:#20212c;padding:3px 5px;flex-shrink:0;scrollbar-width:none}
+#v98EmojiStrip[hidden]{display:none!important}
+#v98EmojiStrip button{appearance:none;background:transparent;border:0;padding:3px;min-width:29px;flex:1 0 auto;font-size:23px;line-height:30px;cursor:pointer}
+</style>
+<script id="v98EmojiComposer">
+(()=>{
+ const input=document.getElementById('messageInput'),wrap=input?.closest('.compose-wrap');if(!input||!wrap||!wrap.parentNode)return;
+ const strip=document.createElement('div');strip.id='v98EmojiStrip';strip.hidden=true;strip.setAttribute('aria-label','Quick emojis');wrap.after(strip);
+ for(const emoji of ['😂','😘','😀','❤️','😭','💖','❤️‍🔥','💗','🤣','🌹']){
+  const b=document.createElement('button');b.type='button';b.textContent=emoji;b.setAttribute('aria-label',emoji);
+  b.addEventListener('pointerdown',e=>e.preventDefault());
+  b.addEventListener('click',()=>{const start=input.selectionStart??input.value.length,end=input.selectionEnd??start;input.setRangeText(emoji,start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();});
+  strip.append(b);
+ }
+ function paint(){strip.hidden=!(document.body.classList.contains('chat-mode')&&document.activeElement===input&&!input.disabled&&!input.readOnly);}
+ input.addEventListener('focus',paint);input.addEventListener('blur',()=>setTimeout(paint,80));
+ new MutationObserver(paint).observe(document.body,{attributes:true,attributeFilter:['class']});
+ paint();
+})();
+</script>
