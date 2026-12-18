@@ -1,9 +1,9 @@
 <style id="v109AdminFrameCss">
-#v109AdminFrame{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;border:0!important;background:#101b21!important;z-index:2147483645!important;display:block!important}
+iframe#v109AdminFrame{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;border:0!important;background:#101b21!important;z-index:2147483645!important;display:block!important}
 #v109AdminLoading{position:fixed;inset:0;display:grid;place-items:center;background:#101b21;color:#fff;z-index:2147483646;font:16px system-ui,sans-serif;text-align:center;padding:20px}
 #v109AdminLoading button{display:block;margin:18px auto;padding:12px 20px;border-radius:24px;background:#263840;color:#fff;border:1px solid #50636a}
 </style>
-<script id="v109AdminFrame">
+<script id="v109AdminEntryScript">
 (()=>{
  let frame=null,loading=null,timeout=null;
  function close(){clearTimeout(timeout);timeout=null;frame?.remove();loading?.remove();frame=loading=null;document.body.classList.remove('v109AdminOpen');}
