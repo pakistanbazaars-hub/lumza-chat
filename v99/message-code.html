@@ -1,0 +1,66 @@
+<style id="v99MessageCode">
+#v99CodeBar{padding:9px 12px;margin:4px 6px;border:1px solid #7a8e87;border-radius:12px;background:var(--panel,#20292e);color:var(--text,#f1f5f7);font-size:13px;flex-shrink:0}
+#v99CodeBar[hidden]{display:none!important}
+#v99CodeBar p{margin:0 0 5px;line-height:1.4}
+#v99CodeBar .v99CodeActions{display:flex;flex-wrap:wrap;gap:7px}
+#v99CodeBar button{border:1px solid #66857a;border-radius:8px;background:#17653e;color:#fff;padding:7px 12px;min-height:34px}
+#v99CodeBar input{min-width:90px;flex:1;background:var(--bg,#10191e);color:var(--text,#fff);border:1px solid #66857a;border-radius:8px;padding:7px 10px}
+</style>
+<script id="v99MessageCodeClient">
+(()=>{
+ const input=document.getElementById('messageInput'),wrap=input?.closest('.compose-wrap');if(!input||!wrap||!wrap.parentNode)return;
+ const bar=document.createElement('section');bar.id='v99CodeBar';bar.hidden=true;bar.setAttribute('aria-label','Message code');wrap.before(bar);
+ let ctx=null,state='off',offer='',opened=false,seq=0,busy=false,checking=false,checked=false,lastRenew=0,lastCheck=0,shown='',feedback='';
+ const current=()=>{const owner=me?.id,uid=activeUser?.user_id,cid=activeConversation;
+  return owner&&uid&&cid&&!activeUser?.group&&document.body.classList.contains('chat-mode')&&!window.v46Hidden?.()&&!document.hidden?{owner,uid,cid,key:owner+':'+uid+':'+cid}:null;};
+ const valid=(x,epoch)=>!!x&&ctx?.key===x.key&&seq===epoch&&current()?.key===x.key;
+ async function rpc(action,x,code=null){const {data,error}=await sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:code});if(error)throw error;return data||{};}
+ function reset(next){const old=ctx,was=opened;ctx=next;seq++;state='off';opened=false;offer='';busy=false;checking=false;checked=false;lastRenew=0;lastCheck=0;feedback='';shown='';bar.hidden=true;bar.replaceChildren();if(old&&was)void rpc('close',old).catch(()=>{});}
+ function text(t){const p=document.createElement('p');p.textContent=t;bar.append(p);}
+ function button(label,fn,parent){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',fn);parent.append(b);}
+ function paint(){const key=[ctx?.key,state,offer,opened,busy,feedback].join('|');if(shown===key)return;shown=key;bar.replaceChildren();bar.hidden=!(ctx&&(state==='offered'||state==='enabled'));if(bar.hidden)return;
+ const actions=document.createElement('div');actions.className='v99CodeActions';
+ if(state==='offered'){text('Message Code request: new incoming messages from this contact will be held until you enter the agreed code. You can turn it off at any time.');
+ button('Accept',()=>void action('agree',offer),actions);button('Decline',()=>void action('revoke'),actions);
+ }else if(opened){text('Message Code unlocked');button('Lock again',()=>void action('close'),actions);button('Turn off',()=>void action('revoke'),actions);}
+ else{text('Message Code locked. Enter the agreed code to receive and send new messages.');
+ const field=document.createElement('input');field.type='password';field.placeholder='Enter code';field.autocomplete='off';field.maxLength=64;field.setAttribute('aria-label','Message code');actions.append(field);
+ const unlock=()=>{const code=field.value;field.value='';if(code.trim())void action('unlock',code);};field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();unlock();}});button('Unlock',unlock,actions);button('Turn off',()=>void action('revoke'),actions);}
+ if(feedback)text(feedback);bar.append(actions);if(busy)for(const b of actions.querySelectorAll('button'))b.disabled=true;
+ }
+ function refresh(){try{void Promise.resolve(loadMessages()).catch(()=>{});}catch(_){}}
+ async function action(name,code=null){if(busy||!ctx)return false;const x=ctx,epoch=seq;busy=true;feedback='';paint();try{
+ const r=await rpc(name,x,code);if(!valid(x,epoch))return false;
+ state=r.status||'off';checked=true;opened=r.unlocked===true;lastRenew=Date.now();
+ if(name==='unlock'&&!opened)feedback=r.retry_later?'Too many attempts. Try again shortly.':'Incorrect code.';
+ if(name==='agree'||name==='unlock'||name==='revoke'||name==='close')refresh();
+ return opened;
+ }catch(_){if(valid(x,epoch))feedback='Could not update message code. Try again.';return false;}
+ finally{if(valid(x,epoch)){busy=false;paint();}}
+ }
+ async function poll(){const next=current();if(next?.key!==ctx?.key)reset(next);if(!ctx||checking||busy)return;
+ const x=ctx,epoch=seq,now=Date.now();if(now-lastCheck<3500)return;lastCheck=now;checking=true;
+ try{const r=await rpc('state',x);if(!valid(x,epoch))return;const before=state;state=r.status||'off';offer=r.offer||'';checked=true;
+ if(state!=='enabled')opened=false;
+ else if(opened&&now-lastRenew>8000){const lease=await rpc('renew',x);if(!valid(x,epoch))return;opened=lease.unlocked===true;lastRenew=now;if(!opened)feedback='Code required again.';else refresh();}
+ if(before!==state)refresh();paint();
+ }catch(_){if(valid(x,epoch)&&state==='enabled'){opened=false;feedback='Message code connection unavailable.';paint();}}
+ finally{if(valid(x,epoch))checking=false;}
+ }
+ const prior=sendMessage;
+ sendMessage=async function(...args){
+ const next=current();if(next?.key!==ctx?.key)reset(next);
+ if(ctx&&!checked){await poll();}
+ if(ctx&&state==='enabled'&&!opened){
+  if(busy)return false;
+  const code=input.value.trim();if(!code||selectedMedia){feedback='Unlock with your code first.';paint();return false;}
+  const x=ctx,epoch=seq;busy=true;feedback='';paint();
+  try{const r=await rpc('unlock',x,code);if(!valid(x,epoch))return false;opened=r.unlocked===true;lastRenew=Date.now();if(opened){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));refresh();}else feedback=r.retry_later?'Too many attempts. Try again shortly.':'Incorrect code. Message not sent.';}
+  catch(_){if(valid(x,epoch))feedback='Could not unlock. Try again.';}
+  finally{if(valid(x,epoch)){busy=false;paint();}}return false;
+ }
+ return prior.apply(this,args);
+ };
+ setInterval(()=>void poll(),1000);document.addEventListener('visibilitychange',()=>void poll());window.addEventListener('pagehide',()=>{if(ctx&&opened)void rpc('close',ctx).catch(()=>{});});
+})();
+</script>
