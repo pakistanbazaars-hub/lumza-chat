@@ -1,0 +1,17 @@
+<style id="v102CallFix">
+#callOverlay #f1138Signal,#callOverlay:not(.f1086Clean):not(.f1077Minimized) #f1138Signal{display:none!important}
+#callOverlay #v102Reconnect{position:absolute!important;left:50%;top:50%;transform:translate(-50%,-50%);z-index:96;padding:10px 16px;border-radius:13px;background:#17212de8;color:white;font-weight:650;pointer-events:none;text-align:center;white-space:nowrap}
+#callOverlay #v102Reconnect[hidden]{display:none!important}
+#callOverlay .call-videos video#localCallVideo,#callOverlay .call-videos video#remoteCallVideo,#f1081Room video,#f1093CallStrip video{transform:none!important;scale:none!important;rotate:none!important}
+#callOverlay.f1055Video:not(.f1077Minimized) .call-videos video.f1086Pip{border:3px solid #D4AF37!important;outline:1px solid #ffe29b!important;box-shadow:0 0 10px #D4AF3770!important;box-sizing:border-box!important}
+#callOverlay .call-videos video.v96MiniHidden{visibility:hidden!important;pointer-events:none!important}
+#callOverlay #v96Drop:not([hidden]),#callOverlay #v96Restore:not([hidden]){display:flex!important;align-items:center;justify-content:center}
+</style>
+<script id="v102ReconnectUi">
+(()=>{
+ const o=document.getElementById('callOverlay'),card=o?.querySelector('.call-card');if(!card)return;
+ const label=document.createElement('div');label.id='v102Reconnect';label.hidden=true;label.textContent='Reconnecting…';label.setAttribute('role','status');card.append(label);
+ function paint(){let show=false;try{show=!!activeCall&&!!f1055Connected&&!o.classList.contains('f1077Minimized')&&!document.body.classList.contains('f1118SystemPip')&&String(f1131CallPhase(peer)).toLowerCase().startsWith('reconnecting');}catch(_){}label.hidden=!show;}
+ setInterval(paint,300);new MutationObserver(paint).observe(o,{attributes:true,attributeFilter:['class']});paint();
+})();
+</script>
