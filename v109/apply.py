@@ -12,10 +12,13 @@ assert "persistSession:false" in admin and "lumza_admins" in admin and "v97Draft
 for src in (s,admin):
  for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',src,re.I):
   if 'v109' in raw or 'f83LoginForm' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+assert '<script id="v109AdminFrame">' not in s
+assert '<script id="v109AdminEntryScript">' in s
+assert 'iframe#v109AdminFrame{' in s
 p.write_text(s)
 p.with_name('admin-v100.html').write_text(admin)
 p=Path('app/build.gradle.kts')
 s=p.read_text()
 assert s.count('versionCode = 172')==1 and s.count('versionName = "1.2.169"')==1
-p.write_text(s.replace('versionCode = 172','versionCode = 173').replace('versionName = "1.2.169"','versionName = "1.2.170"'))
+p.write_text(s.replace('versionCode = 172','versionCode = 174').replace('versionName = "1.2.169"','versionName = "1.2.171"'))
 print('V109 authenticated 7799 administrator entry with restored admin panel',flush=True)
