@@ -1,0 +1,47 @@
+<style id="v108FrontLightStyle">
+#callOverlay.f1055Video:not(.f1055Incoming):not(.f1077Minimized) .call-card>.v108Bulb:not([hidden]),#f1081Room .v108Bulb:not([hidden]){display:grid!important;place-items:center;box-sizing:border-box;width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;border:1px solid #ffffff65!important;border-radius:50%!important;background:#17252eea!important;color:#fff!important;pointer-events:auto!important;touch-action:manipulation!important;}
+#callOverlay .call-card>.v108Bulb{position:absolute!important;top:max(10px,env(safe-area-inset-top))!important;right:max(12px,env(safe-area-inset-right))!important;z-index:2147483001!important;}
+#f1081Room .v108Bulb{position:relative;flex:0 0 44px;z-index:2147483001;}
+#callOverlay .call-card>.v108Bulb[aria-pressed="true"],#f1081Room .v108Bulb[aria-pressed="true"]{color:#694900!important;background:#ffda56!important;border-color:#fff2b0!important;box-shadow:0 0 13px #ffdc64a0!important;}
+.v108Bulb svg{width:25px;height:25px;pointer-events:none;}
+.v108Bulb[hidden]{display:none!important;}
+#callOverlay .call-card>.v108LightFrame,#f1081Room>.v108LightFrame{position:absolute!important;inset:0!important;pointer-events:none!important;z-index:2147482001!important;box-shadow:inset 0 0 0 16px #fff,inset 0 26px 0 #fff,inset 0 -26px 0 #fff;display:none!important;}
+#callOverlay.v108Lit .call-card>.v108LightFrame,#f1081Room.v108Lit>.v108LightFrame{display:block!important;}
+#f1081Room.v108Lit{padding-left:20px!important;padding-right:20px!important;background:#fff!important;}
+#f1081Room.v108Lit .f1081Head,#f1081Room.v108Lit .f1081RoomStatus{color:#17252e!important;}
+#callOverlay.v108Lit .call-card>.v108Bulb{top:max(29px,calc(env(safe-area-inset-top) + 10px))!important;right:max(20px,env(safe-area-inset-right))!important;}
+@media(max-height:420px){#callOverlay .call-card>.v108LightFrame,#f1081Room>.v108LightFrame{box-shadow:inset 0 0 0 12px #fff,inset 0 16px 0 #fff,inset 0 -16px 0 #fff;}}
+</style>
+<script id="v108FrontLight">
+(()=>{
+ const overlay=document.getElementById('callOverlay'),card=overlay?.querySelector('.call-card');if(!card)return;
+ let lit=null,owner=null,bridgeOn=false;
+ const nodes=new WeakMap();
+ const native=(on)=>{try{window.LUMZAAndroid?.v108ScreenLight?.(String(owner||me?.id||''),on?1:0);}catch(_){}bridgeOn=on;};
+ function off(){if(lit){lit.classList.remove('v108Lit');nodes.get(lit)?.button.setAttribute('aria-pressed','false');lit=null;}if(bridgeOn)native(false);owner=null;}
+ function direct(){return !!me?.id&&!!activeCall&&!!f1055Connected&&!overlay.classList.contains('hidden')&&overlay.classList.contains('f1055Video')&&!overlay.classList.contains('f1055Incoming')&&!overlay.classList.contains('f1077Minimized')&&!document.body.classList.contains('f1118SystemPip');}
+ function attach(root,parent,host){
+  if(nodes.has(root))return nodes.get(root);
+  const button=document.createElement('button');button.type='button';button.className='v108Bulb';button.hidden=true;button.setAttribute('aria-label','Front screen light');button.setAttribute('aria-pressed','false');
+  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6m-5 3h4M8 14c-1.5-1.1-2.3-2.8-2.3-4.5a6.3 6.3 0 0 1 12.6 0c0 1.7-.8 3.4-2.3 4.5-.8.6-1 1.2-1 2H9c0-.8-.2-1.4-1-2zM12 1v1M3 4l1 1m16 0 1-1M1 10h2m18 0h2"/></svg>';
+  const frame=document.createElement('div');frame.className='v108LightFrame';frame.setAttribute('aria-hidden','true');parent.append(frame);host.append(button);
+  button.onclick=e=>{e.preventDefault();e.stopPropagation();if(button.hidden||document.hidden)return;if(lit===root){off();return;}off();owner=me?.id;if(!owner)return;lit=root;root.classList.add('v108Lit');button.setAttribute('aria-pressed','true');native(true);};
+  const obj={button,frame};nodes.set(root,obj);return obj;
+ }
+ const d=attach(overlay,card,card);
+ function paint(){
+  const conf=document.getElementById('f1081Room'),st=window.f1081Conference?.state;
+  const conference=!!me?.id&&!!conf&&st?.kind==='video'&&!document.body.classList.contains('f1118SystemPip');
+  const allowed=direct()&&!conference;
+  d.button.hidden=!allowed;
+  if(conf){const host=conf.querySelector('.f1081Head');if(host){const c=attach(conf,conf,host);c.button.hidden=!conference;}}
+  if(lit&&(document.hidden||owner!==me?.id||!lit.isConnected||(lit===overlay?!allowed:!conference||lit!==conf)))off();
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)off();else paint();});
+ window.addEventListener('pagehide',off);
+ window.v108ScreenLightOff=off;
+ setInterval(paint,300);
+ new MutationObserver(paint).observe(overlay,{attributes:true,attributeFilter:['class']});
+ paint();
+})();
+</script>
