@@ -1,0 +1,28 @@
+<style id="v97NativeComposer">
+@media (pointer:coarse){
+ html body.chat-mode #activeChatPanel .compose-input-wrap{border-radius:24px!important;min-width:0!important;align-items:flex-end!important}
+ html body.chat-mode #activeChatPanel #messageInput{font-size:16px!important;line-height:22px!important;min-width:0!important;max-width:100%!important;resize:none!important}
+ html body.chat-mode #activeChatPanel .compose-wrap{align-items:flex-end!important;gap:5px!important}
+}
+</style>
+<script id="v97AlertPolicy">
+(()=>{
+ window.v97AlertMode=()=>{
+  try{const mode=window.LUMZAAndroid?.v97AlertMode?.();if(['normal','vibrate','silent'].includes(mode))return mode;}catch(_){}
+  return 'normal';
+ };
+ window.v97ToneAllowed=()=>window.v97AlertMode()==='normal';
+ // Stop already-running browser ring/cue audio on mode changes without touching WebRTC audio.
+ let previous='';
+ function sync(){
+  const mode=window.v97AlertMode();if(mode===previous)return;previous=mode;
+  if(mode!=='normal'){
+   try{f1078StopRing();}catch(_){}
+   try{f1056Cancel(f1056RingNodes);f1056Cancel(f1056CueNodes);}catch(_){}
+   try{window.LUMZAAndroid?.v23StopRecoveryCue?.();}catch(_){}
+  }
+  if(mode==='silent'){try{navigator.vibrate?.(0);}catch(_){}}
+ }
+ if(window.LUMZAAndroid){setInterval(sync,700);document.addEventListener('visibilitychange',sync);window.addEventListener('focus',sync);sync();}
+})();
+</script>
