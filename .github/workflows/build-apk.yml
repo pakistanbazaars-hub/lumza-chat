@@ -10,6 +10,7 @@ on:
       - 'v96/**'
       - 'v97/**'
       - 'v98/**'
+      - 'v99/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
@@ -60,6 +61,7 @@ jobs:
           python3 v96/apply.py
           python3 v97/apply.py
           python3 v98/apply.py
+          python3 v99/apply.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           echo "Minimum SDK update checked"
@@ -87,6 +89,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V98-debug-APK
+          name: LUMZA-V99-debug-APK
           path: apk-output/*.apk
           if-no-files-found: error
