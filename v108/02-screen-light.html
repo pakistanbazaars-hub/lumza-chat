@@ -1,12 +1,12 @@
 <style id="v108ScreenLightCss">
 #callOverlay .call-card>#v108DirectLight:not([hidden]),#f1081Room .f1081Head .v108Bulb:not([hidden]){display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:none!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:8px!important;border:1px solid #ffffff55!important;border-radius:50%!important;background:#26343de6!important;color:#fff!important;touch-action:manipulation!important;box-sizing:border-box!important;pointer-events:auto!important}
 #callOverlay .call-card>#v108DirectLight{position:absolute!important;right:max(10px,env(safe-area-inset-right))!important;top:max(10px,env(safe-area-inset-top))!important;z-index:2147483001!important}
-#callOverlay .call-card>#v108DirectLight[aria-pressed="true"],#f1081Room .f1081Head .v108Bulb[aria-pressed="true"]{background:#ffd64c!important;color:#604100!important;border-color:#fff3be!important;box-shadow:0 0 10px #ffda50a0!important}
+#callOverlay .call-card>#v108DirectLight[aria-pressed="true"],#f1081Room .f1081Head .v108Bulb[aria-pressed="true"]{background:#ffd64c!important;color:#604100!important;border-color:#fff3be!important;box-shadow:0 0 8px 3px #ffda50bb,0 0 24px 5px #ffc96666!important}
 .v108Bulb svg{width:25px!important;height:25px!important;display:block!important;pointer-events:none}
 .v108Bulb[hidden]{display:none!important}
 #callOverlay.v108Lit .call-videos{box-sizing:border-box!important}
-#callOverlay.v108Lit .call-videos::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:solid rgba(255,255,255,var(--v108Alpha,1));border-width:clamp(22px,7vh,55px) clamp(18px,9vw,48px);pointer-events:none;z-index:2;}
-#f1081Room.v108Lit[data-v107-layout]{border:solid rgba(255,255,255,var(--v108Alpha,1))!important;border-width:clamp(16px,4vh,38px) clamp(12px,6vw,32px)!important;}
+#callOverlay.v108Lit .call-videos::after{content:"";position:absolute;inset:0;box-sizing:border-box;background:linear-gradient(to right,#fff8e4 0%,#fff0c4 3%,#ffe8ad99 6%,transparent 12%,transparent 88%,#ffe8ad99 94%,#fff0c4 97%,#fff8e4 100%),linear-gradient(to bottom,#fff8e4 0%,#fff0c4 3%,#ffe8ad88 5%,transparent 10%,transparent 90%,#ffe8ad88 95%,#fff0c4 97%,#fff8e4 100%);opacity:var(--v108Alpha,1);pointer-events:none;z-index:2;}
+#f1081Room.v108Lit[data-v107-layout]{border:solid #fff3d5!important;border-width:clamp(16px,4vh,38px) clamp(12px,6vw,32px)!important;box-shadow:inset 0 0 22px #ffd790aa!important;border-image:linear-gradient(135deg,#fffdf5,#ffe5ae 45%,#fffdf5 100%) 1!important;}
 #callOverlay .call-card>.v108Intensity,#f1081Room>.v108Intensity{position:absolute!important;right:10px;top:max(64px,calc(env(safe-area-inset-top) + 58px));z-index:2147483002!important;width:140px;max-width:80vw;padding:10px;border-radius:12px;background:#18242def;border:1px solid #ffffff60;box-sizing:border-box;display:flex!important;align-items:center;gap:6px;touch-action:manipulation;}
 #callOverlay .call-card>.v108Intensity[hidden],#f1081Room>.v108Intensity[hidden]{display:none!important}
 .v108Intensity input{width:100%;accent-color:#ffd64c;min-width:0}
@@ -14,9 +14,9 @@
 <script id="v108ScreenLight">
 (()=>{
 const o=document.getElementById('callOverlay'),card=o?.querySelector('.call-card');if(!card)return;
-let selected=null,owner=null,key=null,level=85,lastNative=0,confRoot=null,confButton=null,confRange=null;
+let selected=null,owner=null,key=null,level=100,lastNative=0,confRoot=null,confButton=null,confRange=null;
 const native=(value)=>{try{window.LUMZAAndroid?.v108ScreenLight?.(String(owner||me?.id||''),value);}catch(_){}};
-const bulb='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M9 15c0-2-4-3-4-8a7 7 0 1 1 14 0c0 5-4 6-4 8v1H9z"/></svg>';
+const bulb='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M9 15c0-2-3-3-3-7a6 6 0 1 1 12 0c0 4-3 5-3 7v1H9zM2 9h1M21 9h1M3.5 3.5l1 1m15 0 1-1"/></svg>';
 function make(parent,id,rangeParent){
  const b=document.createElement('button');b.type='button';b.id=id;b.className='v108Bulb';b.innerHTML=bulb;b.title='Screen light';b.setAttribute('aria-label','Front screen light');b.setAttribute('aria-pressed','false');b.hidden=true;parent.append(b);
  const panel=document.createElement('div');panel.className='v108Intensity';panel.hidden=true;
