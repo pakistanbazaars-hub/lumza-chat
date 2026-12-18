@@ -1,0 +1,40 @@
+<style id="v106ReadReportCss">
+#v106ReadReport{flex:none;align-self:stretch;margin:5px 10px 3px;padding:5px 12px;border-radius:13px;background:var(--panel2,#204c38);color:var(--text,#fff);display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;box-sizing:border-box}
+#v106ReadReport[hidden]{display:none!important}
+#v106ReadReport .v106Name{font-size:20px;font-weight:650}
+#v106ReadReport .v106Meta{font-size:10px;opacity:.8}
+#v106ReadReport .v106Ticks{width:64px;height:38px;color:#9da5a1;flex:none}
+#v106ReadReport[data-state="3"] .v106Ticks{color:#36ee70}
+#v106ReadReport[data-state="1"] .v106Second,#v106ReadReport[data-state="0"] .v106Ticks{visibility:hidden}
+</style>
+<script id="v106ReadReportClient">
+(()=>{
+ const pane=document.getElementById('messages');if(!pane||!pane.parentNode)return;
+ const report=document.createElement('div');report.id='v106ReadReport';report.hidden=true;report.dataset.state='0';report.setAttribute('role','status');
+ report.innerHTML='<div><div class="v106Name">Hi Sir</div><div class="v106Meta">Read report</div></div><svg aria-hidden="true" class="v106Ticks" viewBox="0 0 70 42"><path d="M5 21 L18 34 L48 4" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path class="v106Second" d="M25 25 L34 34 L64 4" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ pane.before(report);
+ const meta=report.querySelector('.v106Meta'),cache=new Map();
+ const scope=()=>me?.id&&activeConversation&&!activeUser?.group&&document.body.classList.contains('chat-mode')?{o:me.id,c:activeConversation,k:me.id+':'+activeConversation}:null;
+ function eligible(o,c){return window.v107CodeEnabled?.(o,c)===true;}
+ function get(x){if(!cache.has(x.k)){let d={id:null,at:'',n:0};try{const z=JSON.parse(localStorage.getItem('lumza_v106_read_'+x.k)||'null');if(z&&f55Uuid(z.id)&&[1,2,3].includes(z.n))d=z;}catch(_){}cache.set(x.k,d);}return cache.get(x.k);}
+ function save(x,d){cache.set(x.k,d);try{localStorage.setItem('lumza_v106_read_'+x.k,JSON.stringify(d));}catch(_){}}
+ function paint(){const x=scope();report.hidden=!x||!eligible(x.o,x.c);if(report.hidden)return;const n=get(x).n;report.dataset.state=String(n);meta.textContent=({0:'Read report',1:'Sent',2:'Delivered',3:'Read'})[n]||'Read report';}
+ function track(x,id,n,at){if(!f55Uuid(id)||![1,2,3].includes(n))return;const old=get(x);if(old.id===id){if(n<=old.n)return;}else if(!at||Date.parse(at)<Date.parse(old.at))return;
+ save(x,{id,at:at||old.at,n});if(n===3&&old.id===id&&old.n<3)window.v108ReportBell?.(x.o,x.c,id);paint();}
+ // Capture a confirmed send synchronously before the user can leave the chat.
+ window.v108TrackSent=m=>{const x=scope();if(x&&m?.conversation_id===x.c&&m.sender_id===x.o&&eligible(x.o,x.c)&&!m.v34_timer_notice&&!m.deleted_for_everyone)track(x,m.id,1,m.created_at);};
+ let busy=false,last=0,owner=null;
+ async function refresh(){
+  const o=me?.id;if(owner!==o){owner=o;last=0;cache.clear();}paint();if(!o||busy||document.hidden||Date.now()-last<2500)return;
+  last=Date.now();busy=true;
+  try{const {data,error}=await sb.rpc('lumza_v108_reports');if(error||me?.id!==o)return;
+   for(const r of Array.isArray(data)?data:[]){if(!f55Uuid(r.c))continue;const x={o,c:r.c,k:o+':'+r.c};track(x,r.id,Number(r.n),r.at);}
+   paint();
+  }catch(_){}finally{busy=false;}
+ }
+ setInterval(()=>void refresh(),1000);
+ new MutationObserver(()=>{paint();void refresh();}).observe(document.body,{attributes:true,attributeFilter:['class']});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;void refresh();}});
+ paint();
+})();
+</script>
