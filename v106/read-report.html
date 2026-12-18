@@ -1,0 +1,37 @@
+<style id="v106ReadReportCss">
+#v106ReadReport{flex:none;align-self:stretch;margin:5px 10px 3px;padding:5px 12px;border-radius:13px;background:var(--panel2,#204c38);color:var(--text,#fff);display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;box-sizing:border-box}
+#v106ReadReport[hidden]{display:none!important}
+#v106ReadReport .v106Name{font-size:20px;font-weight:650}
+#v106ReadReport .v106Meta{font-size:10px;opacity:.8}
+#v106ReadReport .v106Ticks{width:64px;height:38px;color:#9da5a1;flex:none}
+#v106ReadReport[data-state="3"] .v106Ticks{color:#36ee70}
+#v106ReadReport[data-state="1"] .v106Second,#v106ReadReport[data-state="0"] .v106Ticks{visibility:hidden}
+</style>
+<script id="v106ReadReportClient">
+(()=>{
+ const pane=document.getElementById('messages');if(!pane||!pane.parentNode)return;
+ const report=document.createElement('div');report.id='v106ReadReport';report.hidden=true;report.dataset.state='0';report.setAttribute('role','status');
+ report.innerHTML='<div><div class="v106Name">Hi Sir</div><div class="v106Meta">Read report</div></div><svg aria-hidden="true" class="v106Ticks" viewBox="0 0 70 42"><path d="M5 21 L18 34 L48 4" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path class="v106Second" d="M25 25 L34 34 L64 4" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ pane.before(report);
+ const meta=report.querySelector('.v106Meta'),cache=new Map();
+ const scope=()=>me?.id&&activeConversation&&!activeUser?.group&&document.body.classList.contains('chat-mode')?{o:me.id,c:activeConversation,k:me.id+':'+activeConversation}:null;
+ function eligible(o,c){return !!window.v57SpecialNoPreview?.(c,o);}
+ function get(x){if(!cache.has(x.k)){let d={id:null,at:'',n:0};try{const z=JSON.parse(localStorage.getItem('lumza_v106_read_'+x.k)||'null');if(z&&f55Uuid(z.id)&&[1,2,3].includes(z.n)&&typeof z.at==='string')d=z;}catch(_){}cache.set(x.k,d);}return cache.get(x.k);}
+ function save(x,d){cache.set(x.k,d);try{localStorage.setItem('lumza_v106_read_'+x.k,JSON.stringify(d));}catch(_){}}
+ function paint(){const x=scope();report.hidden=!x||!eligible(x.o,x.c);if(report.hidden)return;const n=get(x).n;report.dataset.state=String(n);meta.textContent=({0:'Read report',1:'Sent',2:'Delivered',3:'Read'})[n]||'Read report';}
+ function track(x,id,n,at){if(!f55Uuid(id)||![1,2,3].includes(n))return;const d=get(x);if(d.id===id){if(n>d.n){d.n=n;save(x,d);}return;}if(!at||at<d.at)return;save(x,{id,at,n});}
+ const prior=window.f1153ReceiptObserved;
+ window.f1153ReceiptObserved=function(o,c,id,n){try{prior?.(o,c,id,n);}catch(_){}const x=scope();if(!x||x.o!==o||x.c!==c||!eligible(o,c))return;const el=pane.querySelector('[data-msg="'+id+'"]');const d=get(x);if(d.id===id||el){track(x,id,n,el?.dataset.createdAt||el?.v34Row?.created_at||d.at);paint();}};
+ let busy=false,last=0;
+ async function refresh(){const x=scope();paint();if(!x||!eligible(x.o,x.c)||document.hidden)return;
+  const mine=[...pane.querySelectorAll('.bubble[data-msg]')].filter(el=>el.dataset.f1072Sender===x.o&&el.dataset.f1072Deleted!=='1'&&el.dataset.f1021Deleted!=='1'&&f55Uuid(el.dataset.msg)&&!el.v34Row?.v34_timer_notice&&!el.v34Row?.deleted_for_everyone);
+  for(const el of mine){const tick=el.querySelector('.delivery-tick');if(!tick)continue;track(x,el.dataset.msg,Math.max(1,Math.min(3,Number(tick.dataset.f1101State)||1)),el.dataset.createdAt||el.v34Row?.created_at||'');}
+  paint();const d=get(x);if(busy||!d.id||d.n===3||Date.now()-last<2000)return;
+  last=Date.now();busy=true;
+  try{const {data,error}=await sb.from('lumza_message_receipts_v1101').select('message_id,read_at').eq('message_id',d.id);if(error||scope()?.k!==x.k||get(x).id!==d.id)return;const n=(data||[]).some(r=>r.read_at)?3:(data||[]).length?2:1;if(n>d.n){const old=d.n;track(x,d.id,n,d.at);if(old<3&&n===3){try{window.f1153ReceiptObserved?.(x.o,x.c,d.id,3);}catch(_){}}paint();}}catch(_){}finally{busy=false;}
+ }
+ setInterval(()=>void refresh(),1000);
+ new MutationObserver(()=>paint()).observe(document.body,{attributes:true,attributeFilter:['class']});
+ paint();
+})();
+</script>
