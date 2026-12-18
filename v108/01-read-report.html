@@ -19,13 +19,13 @@
  function get(x){if(!cache.has(x.k)){let d={id:null,at:'',n:0};try{const z=JSON.parse(localStorage.getItem('lumza_v106_read_'+x.k)||'null');if(z&&f55Uuid(z.id)&&[1,2,3].includes(z.n))d=z;}catch(_){}cache.set(x.k,d);}return cache.get(x.k);}
  function save(x,d){cache.set(x.k,d);try{localStorage.setItem('lumza_v106_read_'+x.k,JSON.stringify(d));}catch(_){}}
  function paint(){const x=scope();report.hidden=!x||!eligible(x.o,x.c);if(report.hidden)return;const n=get(x).n;report.dataset.state=String(n);meta.textContent=({0:'Read report',1:'Sent',2:'Delivered',3:'Read'})[n]||'Read report';}
- function track(x,id,n,at){if(!f55Uuid(id)||![1,2,3].includes(n))return;const old=get(x);if(old.id===id){if(n<=old.n)return;}else if(!at||Date.parse(at)<Date.parse(old.at))return;
+ function track(x,id,n,at){if(!f55Uuid(id)||![1,2,3].includes(n))return;const old=get(x);if(old.id===id){if(n<=old.n)return;}else if(!at||Date.parse(at)<Date.parse(old.at)||(Date.parse(at)===Date.parse(old.at)&&old.id&&id<old.id))return;
  save(x,{id,at:at||old.at,n});if(n===3&&old.id===id&&old.n<3)window.v108ReportBell?.(x.o,x.c,id);paint();}
  // Capture a confirmed send synchronously before the user can leave the chat.
- window.v108TrackSent=m=>{const x=scope();if(x&&m?.conversation_id===x.c&&m.sender_id===x.o&&eligible(x.o,x.c)&&!m.v34_timer_notice&&!m.deleted_for_everyone)track(x,m.id,1,m.created_at);};
+ window.v108TrackSent=m=>{const x=scope();if(x&&m?.conversation_id===x.c&&m.sender_id===x.o&&eligible(x.o,x.c)&&!m.v34_timer_notice&&!m.deleted_for_everyone){track(x,m.id,1,m.created_at);last=0;}};
  let busy=false,last=0,owner=null;
  async function refresh(){
-  const o=me?.id;if(owner!==o){owner=o;last=0;cache.clear();}paint();if(!o||busy||document.hidden||Date.now()-last<2500)return;
+  const o=me?.id;if(owner!==o){owner=o;last=0;cache.clear();}paint();const x=scope(),active=!!x&&eligible(x.o,x.c),pending=[...cache.values()].some(d=>d.id&&d.n<3);if(!o||busy||document.hidden||Date.now()-last<(active||pending?2500:15000))return;
   last=Date.now();busy=true;
   try{const {data,error}=await sb.rpc('lumza_v108_reports');if(error||me?.id!==o)return;
    for(const r of Array.isArray(data)?data:[]){if(!f55Uuid(r.c))continue;const x={o,c:r.c,k:o+':'+r.c};track(x,r.id,Number(r.n),r.at);}
