@@ -1,0 +1,34 @@
+<style id="v109AdminFrameCss">
+#v109AdminFrame{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;border:0!important;background:#101b21!important;z-index:2147483645!important;display:block!important}
+#v109AdminLoading{position:fixed;inset:0;display:grid;place-items:center;background:#101b21;color:#fff;z-index:2147483646;font:16px system-ui,sans-serif;text-align:center;padding:20px}
+#v109AdminLoading button{display:block;margin:18px auto;padding:12px 20px;border-radius:24px;background:#263840;color:#fff;border:1px solid #50636a}
+</style>
+<script id="v109AdminFrame">
+(()=>{
+ let frame=null,loading=null,timeout=null;
+ function close(){clearTimeout(timeout);timeout=null;frame?.remove();loading?.remove();frame=loading=null;document.body.classList.remove('v109AdminOpen');}
+ window.v109CloseAdmin=source=>{if(frame&&frame.contentWindow===source)close();};
+ window.v109OpenAdmin=(password)=>{
+  if(frame||me||typeof password!=='string'||!password)return false;
+  const target=new URL('admin-v100.html',location.href);
+  if(target.origin!==location.origin)return false;
+  const f=frame=document.createElement('iframe');f.id='v109AdminFrame';f.title='LUMZA Administration';f.referrerPolicy='no-referrer';
+  const l=loading=document.createElement('div');l.id='v109AdminLoading';const inner=document.createElement('div'),msg=document.createElement('div'),back=document.createElement('button');
+  msg.textContent='Opening administration...';back.type='button';back.textContent='Back';back.onclick=()=>{password='';close();};inner.append(msg,back);l.append(inner);document.body.classList.add('v109AdminOpen');document.body.append(l);
+  timeout=setTimeout(()=>{password='';if(frame===f)msg.textContent='Unable to open automatically. Return and try again.';},20000);
+  f.addEventListener('load',async()=>{
+   if(frame!==f){password='';return;}
+   try{
+    const w=f.contentWindow;if(w.location.origin!==target.origin||w.location.pathname!==target.pathname||typeof w.v109AdminLogin!=='function')throw Error('Admin page unavailable');
+    clearTimeout(timeout);timeout=null;
+    const pending=password?w.v109AdminLogin(password):Promise.resolve(false);password='';
+    l.remove();if(loading===l)loading=null;
+    await pending;
+   }catch(_){password='';if(frame===f){msg.textContent='Unable to open administration. Please try again.';}}
+  },{once:true});
+  f.src=target.href;document.body.append(f);return true;
+ };
+ const prior=window.handleAndroidBack;window.handleAndroidBack=function(...args){if(frame){try{if(frame.contentWindow.handleAndroidBack?.())return true;}catch(_){}close();return true;}return prior?.apply(this,args)||false;};
+ window.addEventListener('pagehide',close);
+})();
+</script>
