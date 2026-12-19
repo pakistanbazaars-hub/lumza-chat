@@ -1276,3 +1276,39 @@ t=g.read_text()
 assert t.count('versionName = "1.2.192"')==1
 g.write_text(t.replace('versionName = "1.2.192"','versionName = "1.2.193"'))
 print('V132: confirmed ordinary-chat fast exit, retain send taps during privacy checks, clear document contrast',flush=True)
+
+
+
+# V133: state reads do not queue behind a previous chat's unlock/close.
+# Mutating operations remain serialized; unknown code state still fails closed.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+def v133rep(a,b):
+ global s
+ assert s.count(a)==1,('V133 anchor',a[:120],s.count(a))
+ s=s.replace(a,b,1)
+v133rep("function rpc(action,x,code=null){\n  const run=async()=>{if(me?.id!==x.owner)throw Error('Account changed');",
+"""function rpc(action,x,code=null){
+  if(action==='state')return (async()=>{
+   if(me?.id!==x.owner)throw Error('Account changed');
+   const {data,error}=await sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(12000));
+   if(error)throw error;if(me?.id!==x.owner)throw Error('Account changed');return data||{};
+  })();
+  const run=async()=>{if(me?.id!==x.owner)throw Error('Account changed');""")
+# A slow network is not an immediate send failure. Keep the selected attachment
+# and draft until the verified state arrives; no unverified send is permitted.
+v133rep("const deadline=Date.now()+8000;", "const deadline=Date.now()+18000;")
+v133rep("if(!checked){window.f1092Notice?.('Connection unavailable. Message kept. Tap Send to retry.');return false;}",
+"""if(!checked){try{f1013Toast('Still connecting. Your message or attachment is kept. Tap Send to retry.');}catch(_){}return false;}""")
+# A stalled initial status check should be retried rather than indefinitely
+# waiting on the last status timestamp. Avoid aggressive retry loops.
+v133rep("}catch(_){if(valid(x,epoch)&&state==='enabled'){lastCheck=0;/* keep last known state; send verifies the lease if stale */}}",
+"""}catch(_){if(valid(x,epoch)){if(state==='enabled'){lastCheck=Date.now()-1500;/* send still verifies a stale lease */}else if(!checked){lastCheck=Date.now()-1500;}}}""")
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v132SendWait' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.193"')==1
+g.write_text(t.replace('versionName = "1.2.193"','versionName = "1.2.194"'))
+print('V133: independent bounded code-state request; preserve draft and existing access checks',flush=True)
