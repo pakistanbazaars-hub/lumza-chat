@@ -795,3 +795,148 @@ t=g.read_text()
 assert t.count('versionName = "1.2.185"')==1
 g.write_text(t.replace('versionName = "1.2.185"','versionName = "1.2.186"'))
 print('V125: fixed app viewport and 600ms contact hold; preserved photo zoom',flush=True)
+
+
+# V126: permanently remove the old recipient dialog from the final APK.
+# Every incoming Android share uses the existing Chats list and actual composer.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+for old_id in ('f1092ShareInbox','v89NativePhotoShare'):
+    s,n=re.subn(r'<script\s+id="'+old_id+r'"[^>]*>[\s\S]*?</script\s*>','',s,count=1,flags=re.I)
+    assert n==1,('Expected legacy share script',old_id)
+share_js=r"""
+(()=>{
+ const bridge=window.LUMZAAndroid;
+ if(!bridge?.f1092ShareMeta)return;
+ const list=$('userList'),view=$('chatsView'),composer=document.querySelector('.compose-wrap');
+ if(!list||!view||!composer)return;
+ let pending=null,busy=false,shown='',queue=null;
+ const strip=document.createElement('div');
+ strip.id='v126ShareStrip';strip.hidden=true;
+ strip.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel,#163139);color:var(--text,#fff);flex:none';
+ const label=document.createElement('span');label.style.flex='1';
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancel';
+ strip.append(label,cancel);view.insertBefore(strip,view.firstChild);
+ const css=document.createElement('style');
+ css.textContent='#v126ShareStrip[hidden]{display:none!important}';
+ document.head.append(css);
+ function clearNative(p){try{bridge.f1092ClearShare(p.owner,p.share.token)}catch(_){}}
+ function reset(clear=true){const p=pending;pending=null;busy=false;strip.hidden=true;if(clear&&p)clearNative(p);}
+ cancel.onclick=()=>reset();
+ function valid(p){return pending===p&&me?.id===p.owner;}
+ function draftBusy(){return !!selectedMedia||!!$('messageInput').value.trim()||$('f50photo')?.hidden===false;}
+ function stageText(text){const input=$('messageInput');input.value=text||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
+ async function getFile(p,f){
+  if(f.size>50*1024*1024)throw Error('Shared files must be 50 MB or smaller.');
+  const r=await fetch('/lumza-share/'+encodeURIComponent(p.share.token)+'/'+f.index,{cache:'no-store'});
+  if(!r.ok)throw Error('Shared file is no longer available.');
+  const blob=await r.blob();
+  if(!blob.size||blob.size>50*1024*1024)throw Error('Invalid or oversized attachment.');
+  return new File([blob],f.name,{type:f.type||'application/octet-stream'});
+ }
+ function stageFile(file){selectMedia(file);if(!selectedMedia)throw Error('Attachment could not be prepared.');}
+ function queueCurrent(q){return queue===q&&me?.id===q.p.owner&&chatHistoryOpen&&activeConversation===q.cid&&activeUser?.user_id===q.uid;}
+ function dropQueue(clear=true){const q=queue;queue=null;if(q){q.bar.remove();if(clear)clearNative(q.p);}}
+ function attachRemaining(p,cid,uid,remaining){
+  if(!remaining.length){clearNative(p);return;}
+  const bar=document.createElement('div'),status=document.createElement('span'),next=document.createElement('button'),stop=document.createElement('button');
+  bar.id='v126ShareQueue';bar.style.cssText='display:flex;align-items:center;gap:8px;padding:6px;flex-wrap:wrap';
+  next.type=stop.type='button';next.className=stop.className='btn';next.textContent='Next attachment';stop.textContent='Cancel remaining';
+  bar.append(status,next,stop);composer.prepend(bar);
+  const q={p,cid,uid,remaining,bar};queue=q;
+  function draw(){status.textContent=q.remaining.length+' attachment(s) remaining';}
+  draw();stop.onclick=()=>dropQueue();
+  next.onclick=async()=>{
+   if(!queueCurrent(q))return;
+   if(draftBusy()){status.textContent='Send or remove the current draft first.';return;}
+   next.disabled=true;
+   try{
+    const file=await getFile(p,q.remaining[0]);
+    if(!queueCurrent(q)||draftBusy())return;
+    stageFile(file);q.remaining.shift();
+    if(!q.remaining.length)dropQueue();else draw();
+   }catch(e){if(queueCurrent(q))status.textContent=e.message||'Could not prepare attachment.';}
+   finally{next.disabled=false;}
+  };
+ }
+ async function check(){
+  if(busy||!me?.id||document.hidden||document.querySelector('dialog[open]'))return;
+  const owner=me.id;let share;
+  try{const raw=bridge.f1092ShareMeta(owner);if(!raw)return;share=JSON.parse(raw);}catch(_){return;}
+  if(!share.token||share.token===shown||!Array.isArray(share.files))return;
+  // Do not discard an unrelated unsent draft, call, or open photo preview.
+  if(chatHistoryOpen&&draftBusy())return;
+  if(chatHistoryOpen){closeChat(false);if(chatHistoryOpen)return;}
+  if(me?.id!==owner)return;
+  if(pending)reset(false);
+  if(queue)dropQueue(false);
+  activateAppView('chatsView',false);
+  if($('directorySearch'))$('directorySearch').value='';
+  hideChatActionMenu();
+  pending={share,owner};shown=share.token;
+  label.textContent='Choose a chat to share';strip.hidden=false;
+  renderDirectory(cachedDirectory);void loadUsers().catch(()=>{});
+ }
+ list.addEventListener('click',async e=>{
+  const p=pending,row=e.target.closest?.('.contact[data-f44-key]');
+  if(!p||!row||currentAppView!=='chatsView'||chatHistoryOpen)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(busy||!valid(p))return;
+  const key=row.dataset.f44Key||'',id=key.slice(2);let user=null,group=null;
+  if(key.startsWith('u:')){
+   user=cachedDirectory.find(u=>u.user_id===id);const cid=chatOrderCache.byPeer[id];
+   if(!user||user.user_id===p.owner||window.f76IsHidden?.(user,null)||f1058Blocked(id,cid)||chatOrderCache.preferences?.[cid]?.is_locked||JSON.parse(localStorage.getItem(localKey('locked_chats'))||'[]').includes(id))return;
+  }else if(key.startsWith('g:')){
+   group=chatOrderCache.byConversation[id];
+   if(!group||chatDeleted(id)||window.f76IsHidden?.(null,group)||chatOrderCache.preferences?.[id]?.is_locked)return;
+   user={user_id:'group:'+id,group:true,group_name:group.group_name};
+  }else return;
+  busy=true;label.textContent='Opening chat…';
+  try{
+   if(!group&&!await f1009CanContact(user.user_id))throw Error('This contact is unavailable.');
+   if(!valid(p)||chatHistoryOpen||currentAppView!=='chatsView')return;
+   const files=p.share.files.slice(),first=files.length?await getFile(p,files[0]):null;
+   if(!valid(p)||chatHistoryOpen||currentAppView!=='chatsView')return;
+   await openChat(user,group);
+   if(!valid(p))return;
+   if(!chatHistoryOpen||activeUser?.user_id!==user.user_id||!activeConversation||(group&&activeConversation!==group.id))throw Error('Could not open this chat.');
+   if(draftBusy())throw Error('Clear your current draft first.');
+   if(first)stageFile(first);
+   stageText(p.share.text||'');
+   const cid=activeConversation,uid=user.user_id;
+   // Never send on receipt or recipient selection: only the normal composer Send button sends.
+   reset(false);
+   attachRemaining(p,cid,uid,files.slice(1));
+  }catch(e){
+   if(valid(p)){
+    if(chatHistoryOpen&&activeUser?.user_id===user.user_id&&!draftBusy())closeChat(false);
+    label.textContent=e.message||'Could not prepare share.';
+   }
+  }finally{if(valid(p))busy=false;}
+ },true);
+ window.v89CheckNativeShare=()=>void check();
+ setInterval(()=>{if(pending&&me?.id!==pending.owner)reset(false);else if(pending&&!busy&&(currentAppView!=='chatsView'||chatHistoryOpen))reset();if(queue&&!queueCurrent(queue))dropQueue();void check();},500);
+ window.addEventListener('popstate',()=>{if(pending&&!busy)reset();},true);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
+ void check();
+})();
+"""
+subprocess.run(['node','--check'],input=share_js.encode(),check=True)
+s+='\n<script id="v126-full-page-share">\n'+share_js+'\n</script>\n'
+assert 'Share to LUMZA' not in s, 'Legacy recipient popup returned'
+assert 'id="f1092ShareInbox"' not in s and 'id="v89NativePhotoShare"' not in s
+p.write_text(s)
+
+# Request a full-screen Android task instead of a resizable freeform share window.
+# Keep the existing video-call picture-in-picture declaration.
+manifest=Path('app/src/main/AndroidManifest.xml')
+m=manifest.read_text()
+m,n=re.subn(r'(<activity\s+android:name="\.MainActivity"[^>]*?android:resizeableActivity=")true(")',r'\g<1>false\2',m,count=1)
+assert n==1,'Expected resizable MainActivity declaration'
+assert 'android:supportsPictureInPicture="true"' in m
+manifest.write_text(m)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.186"')==1
+g.write_text(t.replace('versionName = "1.2.186"','versionName = "1.2.187"'))
+print('V126: legacy share modal removed; real Chats list and composer for all file types; non-resizable main activity',flush=True)
