@@ -1110,3 +1110,31 @@ t=g.read_text()
 assert t.count('versionName = "1.2.188"')==1
 g.write_text(t.replace('versionName = "1.2.188"','versionName = "1.2.189"'))
 print('V128: chat document opens via private local file and native Android viewer; explicit APK install confirmation',flush=True)
+
+
+# V129: a missing server row is not a local delete event.
+# Preserve existing explicit hidden/expiry/delete-for-everyone checks.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+a="for(const m of cached){if(!latestIds.has(String(m.id))&&(!boundary||m.created_at>=boundary)){pane.querySelector('[data-msg=\"'+m.id+'\"]')?.remove();f1104Cache.get(conv)?.delete(m.id);}}"
+b="for(const m of cached){if(f1013Hidden(m,owner)||m.deleted_for_everyone){pane.querySelector('[data-msg=\"'+m.id+'\"]')?.remove();f1104Cache.get(conv)?.delete(m.id);}}"
+assert s.count(a)==1,'Expected server-missing reconciliation'
+s=s.replace(a,b,1)
+a="for(const m of f1104Rows(cid)){if(!latest.has(m.id)&&(!boundary||m.created_at>=boundary))f1104Cache.get(cid)?.delete(m.id);}"
+b="for(const m of f1104Rows(cid)){if(f1013Hidden(m,owner)||m.deleted_for_everyone)f1104Cache.get(cid)?.delete(m.id);}"
+assert s.count(a)==1,'Expected prefetch reconciliation'
+s=s.replace(a,b,1)
+# Do not silently discard the recent history merely because seven days passed.
+a='saved?.owner===owner&&Date.now()-saved.at<7*86400000'
+assert s.count(a)==1
+s=s.replace(a,'saved?.owner===owner',1)
+# Keep existing privacy controls and bounded warm cache; this is not a durable
+# full-history acknowledgement and must not authorize ordinary server purges.
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'function f1104Remember' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.189"')==1
+g.write_text(t.replace('versionName = "1.2.189"','versionName = "1.2.190"'))
+print('V129: preserve locally cached chat messages across server retention cleanup',flush=True)
