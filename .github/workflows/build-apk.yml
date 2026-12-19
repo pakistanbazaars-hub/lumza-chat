@@ -86,6 +86,8 @@ jobs:
           python3 v109/apply.py
           python3 v111/apply.py
           python3 v112/apply.py
+          python3 v112/02-notice.py
+          python3 v112/03-speed.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           echo "Minimum SDK update checked"
