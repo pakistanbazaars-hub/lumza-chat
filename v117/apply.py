@@ -1192,3 +1192,87 @@ t=g.read_text()
 assert t.count('versionName = "1.2.191"')==1
 g.write_text(t.replace('versionName = "1.2.191"','versionName = "1.2.192"'))
 print('V131: complete voice file download and local cache before playback; no premature cleanup acknowledgement',flush=True)
+
+
+
+# V132: ordinary chats must not wait for unnecessary cleanup or discard a Send tap.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+def v132rep(a,b):
+ global s
+ assert s.count(a)==1,('V132 anchor',a[:120],s.count(a))
+ s=s.replace(a,b,1)
+
+# Mark only successful server replies as confirmation of the current clean state.
+v132rep('st.limit=data.limit;for(const id of data.hidden||[])',
+         'st.limit=data.limit;st.v132ConfirmedAt=Date.now();for(const id of data.hidden||[])')
+# A fresh OFF confirmation from both independent privacy features permits an
+# ordinary chat to leave without an exit-clean RPC. Unknown/active stays fail-closed.
+v132rep('seen.delete(k);ack.delete(k);const ticket={ids,promise:null,receipt:null};',
+         '''seen.delete(k);ack.delete(k);
+ if(st.limit===null&&Date.now()-(st.v132ConfirmedAt||0)<20000&&window.v132CodeKnownOff?.(cid,owner)&&!inflight.has(k)&&!pending.has(k))return;
+ const ticket={ids,promise:null,receipt:null};''')
+
+# Do not serialize an unnecessary close for a chat confirmed to have no code lease.
+v132rep("if(old&&me?.id===old.owner)void rpc('close',old).catch(()=>{});",
+         "if(old&&me?.id===old.owner&&(was||old.v132NeedsClose!==false))void rpc('close',old).catch(()=>{});")
+v132rep("state=r.status||'off';offer=r.offer||'';checked=true;",
+         "state=r.status||'off';offer=r.offer||'';checked=true;x.v132NeedsClose=state==='enabled';x.v132CheckedAt=Date.now();")
+v132rep("state=r.status||'off';checked=true;opened=r.unlocked===true;lastRenew=Date.now();",
+         "state=r.status||'off';checked=true;opened=r.unlocked===true;lastRenew=Date.now();x.v132NeedsClose=state==='enabled';x.v132CheckedAt=Date.now();")
+v132rep("const prior=sendMessage;",
+         """window.v132CodeKnownOff=(cid,owner)=>!!(ctx&&ctx.cid===cid&&ctx.owner===owner&&checked&&state==='off'&&!opened&&!busy&&Date.now()-(ctx.v132CheckedAt||0)<15000);
+ let v132SendWait=null;
+ const prior=sendMessage;""")
+# A tap during the initial status check waits for that same check, rather than
+# being silently discarded. Preserve the exact draft and chat identity, and
+# do not transmit a code or message to the wrong chat after navigation.
+v132rep("""if(ctx&&!checked){if(checking||busy)return false;await poll();}
+ if(ctx&&!checked){feedback='Message code status unavailable. Please retry.';paint();return false;}""",
+         """if(ctx&&!checked){
+  const x=ctx,epoch=seq,draft=input.value,file=selectedMedia;
+  if(v132SendWait)return false;
+  const ticket={};v132SendWait=ticket;
+  const deadline=Date.now()+8000;
+  const btn=document.getElementById('sendMessage');
+  btn?.setAttribute('aria-busy','true');
+  try{
+   while(valid(x,epoch)&&!checked&&Date.now()<deadline){
+    if(!checking&&!busy){void poll();}
+    await new Promise(resolve=>setTimeout(resolve,100));
+   }
+   if(!valid(x,epoch)||input.value!==draft||selectedMedia!==file)return false;
+   if(!checked){window.f1092Notice?.('Connection unavailable. Message kept. Tap Send to retry.');return false;}
+   if(state==='enabled'&&!opened){feedback='Enter your message code first.';paint();return false;}
+  }finally{if(v132SendWait===ticket){v132SendWait=null;btn?.removeAttribute('aria-busy');}}
+ }""")
+
+# Display loading feedback rather than an unexplained empty history while
+# retaining all existing access, local visibility and cleanup checks.
+v132rep("async function loadMessages(){",
+         """let v132LoadEpoch=0;
+ async function loadMessages(){
+  const pane=$('messages'),epoch=++v132LoadEpoch;
+  if(pane)pane.dataset.v132Loading='1';
+  try{return await v132LoadMessagesCore();}
+  finally{if(pane&&epoch===v132LoadEpoch)delete pane.dataset.v132Loading;}
+ }
+ async function v132LoadMessagesCore(){""")
+
+# High-contrast document card independent of custom message text colours.
+s+='''
+<style id="v132ChatFeedback">
+html body #messages[data-v132-loading="1"]:empty::before{content:"Loading messages…";display:block;padding:18px;text-align:center;color:#b5c3cb;font-size:13px}
+html body #sendMessage[aria-busy="true"]{opacity:.65}
+html body #activeChatPanel #messages .bubble button.file-link,html body #activeChatPanel #messages .bubble button.file-link span{color:#fff!important;text-decoration:none!important;text-shadow:none!important}
+html body #activeChatPanel #messages .bubble button.file-link{background:#17436b!important;border:1px solid #7196b8!important}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(k in raw for k in ('v132LoadMessagesCore','v132ConfirmedAt','v132SendWait')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.192"')==1
+g.write_text(t.replace('versionName = "1.2.192"','versionName = "1.2.193"'))
+print('V132: confirmed ordinary-chat fast exit, retain send taps during privacy checks, clear document contrast',flush=True)
