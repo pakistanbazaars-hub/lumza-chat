@@ -46,3 +46,55 @@ g=Path('app/build.gradle.kts');t=g.read_text()
 assert t.count('versionName = "1.2.177"')==1
 g.write_text(t.replace('versionName = "1.2.177"','versionName = "1.2.178"'))
 print('V117 retain native call notification intent, retry transient missing row, foreground call UI before signaling',flush=True)
+
+
+# V118: show actual profile display names in the saved-account chooser.
+# Preserve session slots, call guard, login and logout behavior. No database/RLS changes.
+s=p.read_text()
+rep("function f16Remember(user){const rows=f16Accounts().filter(x=>x.slot!==f16Slot);rows.push({slot:f16Slot,id:user.id,label:localStorage.getItem('lumza_last_login_phone_'+f16Slot)||user.phone||'LUMZA account'});f16Save(rows);}", """function f118CleanName(value){const n=String(value||'').trim();return n&&!/^lumza account$/i.test(n)?n.slice(0,80):'';}
+function f118AccountLabel(a,i){return f118CleanName(a.profileName)||f118CleanName(a.label)||('Account '+(i+1));}
+function f16Remember(user){
+ const previous=f16Accounts().find(x=>x.slot===f16Slot&&x.id===user.id);
+ const rows=f16Accounts().filter(x=>x.slot!==f16Slot);
+ const profileName=f118CleanName(previous?.profileName);
+ rows.push({slot:f16Slot,id:user.id,label:profileName||f118CleanName(previous?.label)||localStorage.getItem('lumza_last_login_phone_'+f16Slot)||user.phone||'',profileName});
+ f16Save(rows);
+ void f118RefreshAccountNames();
+}
+let f118RefreshSeq=0;
+async function f118RefreshAccountNames(){
+ const owner=me?.id, seq=++f118RefreshSeq;
+ const ids=[...new Set(f16Accounts().map(a=>a.id).filter(Boolean))];
+ if(!owner||!ids.length)return f16Accounts();
+ try{
+  const {data,error}=await sb.from('lumza_profiles').select('user_id,display_name').in('user_id',ids).abortSignal(AbortSignal.timeout(4500));
+  if(error||me?.id!==owner||seq!==f118RefreshSeq)return f16Accounts();
+  const names=new Map((data||[]).map(x=>[x.user_id,f118CleanName(x.display_name)]));
+  const rows=f16Accounts().map(a=>{const name=names.get(a.id);return name?{...a,label:name,profileName:name}:a;});
+  f16Save(rows);
+  return rows;
+ }catch(e){return f16Accounts();}
+}""")
+rep("for(const a of f16Accounts()){d.append(button(a.label+(a.slot===f16Slot?'  ✓':''),()=>change(a.slot)));}", """const accountButtons=[];
+const saved=f16Accounts();
+for(const [i,a] of saved.entries()){
+ const suffix=a.slot===f16Slot?'  ✓':'';
+ const b=button(f118AccountLabel(a,i)+suffix,()=>change(a.slot));
+ accountButtons.push({slot:a.slot,id:a.id,b,suffix,i});
+ d.append(b);
+}
+void f118RefreshAccountNames().then(rows=>{
+ if(!d.open)return;
+ for(const x of accountButtons){
+  const a=rows.find(r=>r.slot===x.slot&&r.id===x.id);
+  if(a&&x.b.isConnected&&d.contains(x.b))x.b.textContent=f118AccountLabel(a,x.i)+x.suffix;
+ }
+});""")
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'f118RefreshAccountNames' in raw:
+  subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.178"')==1
+g.write_text(t.replace('versionName = "1.2.178"','versionName = "1.2.179"'))
+print('V118: saved-account profile names and refresh, no auth or Supabase schema changes',flush=True)
