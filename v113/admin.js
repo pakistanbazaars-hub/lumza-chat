@@ -1,0 +1,15 @@
+function v113Controls(){
+ const owner=me?.id,root=v113ControlPage;root.replaceChildren();const live=()=>visible()&&me?.id===owner&&!root.hidden;
+ const title=make('h3','Company Policy & Supabase');const note=make('p','Company policy controls optional work-chat review and its notices. Both users must explicitly accept before review is allowed.','small');
+ const policy=make('select');policy.setAttribute('aria-label','Company Policy');const cleanup=make('select');cleanup.setAttribute('aria-label','Supabase Auto Delete');
+ for(const select of [policy,cleanup])for(const [v,label] of [['off','OFF'],['on','ON']]){const opt=make('option',label);opt.value=v;select.append(opt);}
+ const seconds=make('select');seconds.setAttribute('aria-label','Retention time');for(const [value,label] of [[1,'1 Second'],[10,'10 Seconds'],[30,'30 Seconds'],[60,'1 Minute'],[300,'5 Minutes'],[1800,'30 Minutes'],[3600,'1 Hour'],[7200,'2 Hours'],[86400,'1 Day'],[259200,'3 Days'],[604800,'7 Days'],[864000,'10 Days'],[1296000,'15 Days'],[2592000,'1 Month (30 Days)']]){const o=make('option',label);o.value=String(value);seconds.append(o);}
+ const hint=make('p','Applies to eligible messages, photos, videos, voice messages and finished call history. Unreceived/unread or protected messages and active calls remain safe. One second applies to the existing safe fast-delete queue; ordinary history and orphan media use a minimum two-minute safety delay. Accounts and premium settings are excluded.','small');
+ const save=make('button','Save Settings','btn primary');save.type='button';const status=make('div','Loading…','status');status.setAttribute('role','status');
+ root.append(title,note,make('label','Company Policy'),policy,make('label','Supabase Auto Delete'),cleanup,make('label','Delete eligible data after'),seconds,hint,save,status);
+ let busy=true;function disabled(v){policy.disabled=cleanup.disabled=save.disabled=v;seconds.disabled=v||cleanup.value!=='on';}disabled(true);cleanup.onchange=()=>{seconds.disabled=busy||cleanup.value!=='on';};
+ function render(d){policy.value=d.policy_enabled?'on':'off';cleanup.value=d.cleanup_enabled?'on':'off';seconds.value=String(d.retention_seconds);}
+ async function load(){try{const {data,error}=await sb.rpc('lumza_v113_admin_controls');if(error)throw error;if(!live())return;render(data);status.textContent='Settings loaded.';busy=false;disabled(false);}catch(e){if(live())status.textContent='Unable to load settings: '+e.message;}}
+ save.onclick=async()=>{if(busy||!live())return;const args={p_policy:policy.value==='on',p_cleanup:cleanup.value==='on',p_seconds:Number(seconds.value)};busy=true;disabled(true);status.textContent='Saving…';try{const {data,error}=await sb.rpc('lumza_v113_admin_controls',args);if(error)throw error;if(!live())return;render(data);status.textContent='✓ Saved successfully';status.style.color='#25d366';}catch(e){if(live()){status.textContent='Not saved: '+e.message;status.style.color='var(--text)';}}finally{busy=false;if(live())disabled(false);}};
+ void load();
+}
