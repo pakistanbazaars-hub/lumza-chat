@@ -589,3 +589,141 @@ t=g.read_text()
 assert t.count('versionName = "1.2.183"')==1
 g.write_text(t.replace('versionName = "1.2.183"','versionName = "1.2.184"'))
 print('V123: prioritize requested voice playback, immediate known-chat catch-up, bounded foreground TURN warmup',flush=True)
+
+
+# V124: temporary system telephone interruption, scoped to the existing call ID.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("function f1131CallPhase(pc=peer){\n const c=activeCall;if(!c)return 'Calling…';","function f1131CallPhase(pc=peer){\n const c=activeCall;if(!c)return 'Calling…';\n if(window.v124Held?.())return 'Hold';")
+rep("function f1076Play(){const call=activeCall?.id,","function f1076Play(){if(window.v124Held?.())return;const call=activeCall?.id,")
+rep("async function f1076Tick(s){\n if(!f1076Current(s)||!s.pc.remoteDescription)return;","async function f1076Tick(s){\n if(!f1076Current(s)||!s.pc.remoteDescription)return;\n if(window.v124Held?.()){window.v124ResetWatchdog?.(s);return;}")
+rep("function v22EndStalled(s){if(!f1076Current(s)||s.v22Ending)return;","function v22EndStalled(s){if(!f1076Current(s)||s.v22Ending||window.v124Held?.())return;")
+rep("if(sig.payload?.f1086==='ringing'){","if(sig.signal_type==='offer'&&sig.payload?.v124SystemHold===true){window.v124RemoteHold?.(sig);return;}\n  if(sig.payload?.f1086==='ringing'){")
+rep("['hangup','reject'].includes(sig.signal_type)||sig.payload?.f1086==='ringing'","['hangup','reject'].includes(sig.signal_type)||sig.payload?.f1086==='ringing'||sig.payload?.v124SystemHold===true")
+rep("async function cleanupCall(message=''){\n","async function cleanupCall(message=''){\n window.v124ClearHold?.();\n")
+# Explicitly prevent changing the ordinary mute/camera preference during a hold.
+rep("$('f1055Mute').onclick=()=>{const tracks=","$('f1055Mute').onclick=()=>{if(window.v124Held?.())return;const tracks=")
+rep("$('f1055Camera').onclick=()=>{const tracks=","$('f1055Camera').onclick=()=>{if(window.v124Held?.())return;const tracks=")
+s+=r'''
+<script id="v124SystemHold">
+(()=>{
+ let state=null;
+ const ready=()=>!!(me?.id&&activeCall?.id&&(f1055Connected||activeCall.accepted||peer?.remoteDescription));
+ function scoped(){
+  if(!ready())return null;
+  if(state?.id!==activeCall.id||state.owner!==me.id)state={id:activeCall.id,owner:me.id,local:false,remote:false,remoteSeq:0,seq:0,tracks:new Map(),held:false,sendPending:false};
+  return state;
+ }
+ function current(st){return state===st&&me?.id===st.owner&&activeCall?.id===st.id;}
+ window.v124Held=()=>!!(state&&current(state)&&(state.local||state.remote));
+ window.v124ResetWatchdog=s=>{
+  const now=Date.now();s.started=now;s.lastAudio=now;s.lastVideo=now;s.v22FaultAt=0;s.disconnectedAt=0;s.v30LocalFaultAt=0;s.v30OutSince=0;s.v30OutLast=0;s.v33StatsFaultAt=0;s.v58MicFaultAt=0;s.audioStalled=false;
+ };
+ function paint(st){
+  if(!current(st))return;
+  const hold=st.local||st.remote;
+  if(hold){
+   for(const track of [...(localStream?.getTracks()||[]),...(peer?.getSenders().map(x=>x.track).filter(Boolean)||[])]){
+    if(!st.tracks.has(track))st.tracks.set(track,track.enabled);
+    track.enabled=false;
+   }
+   const a=$('f1076RemoteAudio');if(a){a.muted=true;a.pause();}
+   if(!st.held){st.held=true;v23StopRecoveryCue();if(f1076State)window.v124ResetWatchdog(f1076State);}
+   $('callSubheading').textContent='Hold';
+   $('callOverlay').classList.add('v124Held');
+  }else if(st.held){
+   st.held=false;
+   for(const [track,wasEnabled] of st.tracks){if(track.readyState==='live')track.enabled=wasEnabled;}
+   st.tracks.clear();$('callOverlay').classList.remove('v124Held');
+   if(f1076State)window.v124ResetWatchdog(f1076State);
+   try{window.LUMZAAndroid?.v62AutoAudio?.(st.id,activeCall.callType);}catch(_){}
+   f1076Play();f1131PaintPhase();if(f1076State)void f1076Tick(f1076State);void f1012Reconcile(st.id);
+  }
+ }
+ function announce(st){
+  if(!current(st)||st.sendPending)return;
+  st.sendPending=true;const seq=st.seq,held=st.local;
+  void sendCallSignal('offer',{v124SystemHold:true,held,seq}).catch(()=>{if(current(st)&&st.seq===seq)setTimeout(()=>announce(st),1500);}).finally(()=>{
+   st.sendPending=false;if(current(st)&&st.seq!==seq)announce(st);
+  });
+ }
+ function nativeState(held){
+  const st=scoped();if(!st||typeof held!=='boolean')return;
+  if(st.local!==held){st.local=held;st.seq++;paint(st);announce(st);}
+  else if(st.held)paint(st);
+ }
+ window.v124SystemInterrupt=nativeState;
+ window.v124RemoteHold=sig=>{
+  const st=scoped(),p=sig.payload;
+  if(!st||sig.call_id!==st.id||sig.sender_id!==activeCall.otherUserId||sig.recipient_id!==st.owner||typeof p.held!=='boolean'||!Number.isSafeInteger(p.seq)||p.seq<=st.remoteSeq)return;
+  st.remoteSeq=p.seq;st.remote=p.held;paint(st);
+ };
+ function sample(){
+  const st=scoped();if(!st)return;
+  try{const value=window.LUMZAAndroid?.v124TelephoneBusy?.(st.owner);if(value==='hold'||value==='idle')nativeState(value==='hold');}catch(_){}
+  if(st.held)paint(st);
+ }
+ window.v124ClearHold=()=>{state=null;$('callOverlay')?.classList.remove('v124Held');};
+ setInterval(sample,500);
+ window.addEventListener('online',()=>{sample();const st=scoped();if(st?.seq)announce(st);});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sample();});
+})();
+</script>
+<style id="v124SystemHoldStyle">
+#callOverlay.v124Held #callSubheading{color:#ffca65!important;font-weight:800!important}
+#callOverlay.v124Held #f1055Mute,#callOverlay.v124Held #f1055Camera{opacity:.45!important}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v124' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+# AudioManager exposes system telephony mode without requesting call-log access,
+# phone number or contacts. Native UI-thread sampling complements WebView timers.
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep("    fun f1130ActiveCall() = f1118VideoCall || f1130AudioCall",
+"""    fun f1130ActiveCall() = f1118VideoCall || f1130AudioCall
+    private val v124PhoneHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var v124Watching = false
+    private var v124LastState: Boolean? = null
+    private fun v124Busy(): Boolean {
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return false
+        val mode = audio.mode
+        return mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_RINGTONE
+    }
+    fun v124TelephoneBusy(owner: String): String {
+        if (!f1092ShareAllowed(owner)) return ""
+        return if (v124Busy()) "hold" else "idle"
+    }
+    private val v124PhonePoll = object : Runnable {
+        override fun run() {
+            if (!v124Watching || isDestroyed || !f1130ActiveCall()) return
+            val busy = v124Busy()
+            if (::web.isInitialized && f1092TrustedPage && v124LastState != busy) {
+                v124LastState = busy
+                web.evaluateJavascript("window.v124SystemInterrupt?.($busy)", null)
+            }
+            v124PhoneHandler.postDelayed(this, 500L)
+        }
+    }
+    private fun v124WatchPhone(active: Boolean) {
+        if (v124Watching == active) return
+        v124Watching = active
+        v124LastState = null
+        v124PhoneHandler.removeCallbacks(v124PhonePoll)
+        if (active) v124PhoneHandler.post(v124PhonePoll)
+    }""")
+rep('        f1130AudioCall=kind=="audio"\n        if(f1130ActiveCall()) {','        f1130AudioCall=kind=="audio"\n        v124WatchPhone(f1130ActiveCall())\n        if(f1130ActiveCall()) {')
+rep("override fun onDestroy() {\n","override fun onDestroy() {\n        v124WatchPhone(false)\n")
+rep('    @JavascriptInterface fun v62AutoAudio(id: String, kind: String): String = LumzaAudioRoute.begin(activity,id,kind)',
+'''    @JavascriptInterface fun v124TelephoneBusy(owner: String): String = (activity as? MainActivity)?.v124TelephoneBusy(owner).orEmpty()
+    @JavascriptInterface fun v62AutoAudio(id: String, kind: String): String = LumzaAudioRoute.begin(activity,id,kind)''')
+p.write_text(s)
+p=Path('app/src/main/java/com/lumza/app/LumzaAudioRoute.kt')
+s=p.read_text()
+rep("        if (savedMode == null) return \"\"\n        return runCatching {\n            a.mode = AudioManager.MODE_IN_COMMUNICATION","        if (savedMode == null) return \"\"\n        if (a.mode == AudioManager.MODE_IN_CALL || a.mode == AudioManager.MODE_RINGTONE) return applied\n        return runCatching {\n            a.mode = AudioManager.MODE_IN_COMMUNICATION")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.184"')==1
+g.write_text(t.replace('versionName = "1.2.184"','versionName = "1.2.185"'))
+print('V124: system telephone hold, authenticated peer notification, preserve mute/camera state and resume existing call',flush=True)
