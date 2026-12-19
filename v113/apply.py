@@ -7,7 +7,7 @@ def rep(s,x,y,count=1):
  return s.replace(x,y,count)
 s=p.read_text()
 # Optional company-review policy defaults to hidden until the authoritative setting is loaded.
-s,n=re.subn(r'(<p\b[^>]*>)([^<]*Authorized administrators may review work chats after you accept the Company Chat Policy\. Read the policy after login\.</p>)',r'<p id="v113WelcomePolicy" hidden>\2',s,count=1)
+s,n=re.subn(r'(<p\b[^>]*>)([^<]*authorized administrators may review work chats after you accept the Company Chat Policy\. Read the policy after login\.</p>)',r'<p id="v113WelcomePolicy" class="f72notice" hidden>\2',s,count=1)
 assert n==1
 start=s.index('let account=\'\',policy=null,prompted=false,request=0,busy=false;',s.index('<script id="fix86-company-admin">'))
 end=s.index('const nativeBack=window.f62NativeBack;',start)
@@ -25,7 +25,7 @@ function paintPolicy(){
  if(!publicPolicy&&dialog.open)dialog.close();
  window.dispatchEvent(new CustomEvent('v113PolicyChange',{detail:publicPolicy}));
 }
-function update(){paintPolicy();line.textContent=policy?.accepted?'Monitoring':'Monitoring off';stateLine.textContent=policy?.accepted?'Policy accepted '+new Date(policy.accepted_at).toLocaleString():'Company review is not enabled on this account.';label.hidden=!!policy?.accepted;accept.hidden=!!policy?.accepted;accept.disabled=busy||!publicPolicy||!check.checked;}
+function update(){paintPolicy();line.textContent=policy?.accepted?'Monitoring':'Monitoring off';stateLine.textContent=policy?.accepted?'Policy accepted '+new Date(policy.accepted_at).toLocaleString():'Company review is not enabled on this account.';label.hidden=!!policy?.accepted;accept.hidden=!!policy?.accepted;accept.disabled=busy||!publicPolicy||!check.checked;withdraw.hidden=!policy?.accepted;withdraw.disabled=busy;}
 async function refreshStatus(){
  if(statusTask)return statusTask;
  statusTask=(async()=>{try{const d=await rpc('lumza_v113_policy_status',{});const epoch=String(d.epoch||'');if(epoch!==policyEpoch){policyEpoch=epoch;prompted=false;policy=null;check.checked=false;}publicPolicy=d.enabled===true;paintPolicy();return publicPolicy;}catch(_){publicPolicy=false;paintPolicy();return false;}finally{statusTask=null;}})();
@@ -45,7 +45,7 @@ const priorLogin=afterLogin;afterLogin=async function(...args){const r=await pri
 const prior=openChat;openChat=async function(...args){const r=await prior.apply(this,args);paintPolicy();return r;};const close=closeChat;closeChat=function(...args){const r=close.apply(this,args);paintPolicy();return r};
 function resetPolicy(){request++;account='';policy=null;prompted=false;notice.hidden=true;if(dialog.open)dialog.close();paintPolicy();}
 q('logoutBtn')?.addEventListener('click',resetPolicy,true);
-let lastCheck=0;async function tickPolicy(){if(document.hidden)return;if(!signedIn()&&account)resetPolicy();const now=Date.now();if(now-lastCheck<12000&&account===me?.id)return;lastCheck=now;await refreshStatus();if(signedIn())await firstLogin(true);}
+let lastCheck=0;async function tickPolicy(){if(document.hidden)return;if(!signedIn()&&account)resetPolicy();const now=Date.now();if(now-lastCheck<12000&&(!signedIn()||account===me?.id))return;lastCheck=now;await refreshStatus();if(signedIn())await firstLogin(true);}
 setInterval(()=>void tickPolicy(),3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastCheck=0;void tickPolicy();}});void tickPolicy();
 """
 s=s[:start]+new+s[end:]
@@ -60,7 +60,6 @@ s+=Path('v113/login.html').read_text()
 # Existing V112 exact-ID recovery stays in place; improve call permission check concurrency only.
 s=rep(s,"const prefTask=candidate?Promise.resolve(prefQuery()).catch(error=>({error})):null;","const prefTask=Promise.resolve(prefQuery()).catch(error=>({error}));")
 # Don't delay TURN warmup until opening a conversation.
-s=s.replace("if(me?.id&&!document.hidden&&!activeCall&&!window.v46Hidden?.())void f1055RTCConfig();","if(me?.id&&!document.hidden&&!activeCall&&!window.v46Hidden?.())void f1055RTCConfig();")
 s+='\n<script id="v113CallWarm">(()=>{const old=afterLogin;afterLogin=async function(...args){const r=await old.apply(this,args);if(me?.id&&!document.hidden&&!window.v46Hidden?.())void f1055RTCConfig();return r;}})();</script>\n'
 # Keep existing message privacy/receipt checks. Retry when a history redraw replaces the just-inserted row.
 s=rep(s,"await v112LoadNoticeRows(owner,c.cid,c.uid,ids,token,live);","const found=await v112LoadNoticeRows(owner,c.cid,c.uid,ids,token,live);if(found&&live()){await v112Delay(500);if(v112NoticeScope(owner,c.cid,c.uid,token)&&ids.some(id=>!$('messages').querySelector('[data-msg=\"'+id+'\"]')))await v112LoadNoticeRows(owner,c.cid,c.uid,ids,token,live);}")
