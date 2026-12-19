@@ -961,3 +961,152 @@ t=g.read_text()
 assert t.count('versionName = "1.2.187"')==1
 g.write_text(t.replace('versionName = "1.2.187"','versionName = "1.2.188"'))
 print('V127: allow system screenshots and user-started screen recording in LUMZA screens',flush=True)
+
+
+# V128: open chat documents directly with Android's native file handlers.
+# Preserve message access, expiry and auto-clean rules; never auto-install APKs.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+doc_js=r"""function v31DocumentCard(el,m){
+ const owner=me.id,b=document.createElement('button'),name=m.media_name||'document',id=String(m.id);
+ b.className='file-link';b.type='button';b.textContent='📄 '+name;el.append(b);
+ const allowed=()=>el.isConnected&&activeConversation===m.conversation_id&&v31Allowed(owner,m);
+ const bridge=window.LUMZAAndroid, native=!!bridge?.v128DocBegin;
+ const key=()=>v31Persist(owner,m)?id:id+'-'+Math.random().toString(36).slice(2);
+ const to64=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=reject;reader.readAsDataURL(blob);});
+ b.onclick=async e=>{
+  e.stopPropagation();if(b.disabled||!allowed())return;b.disabled=true;
+  let token='',finished=false;
+  try{
+   const fileKey=key();
+   if(native&&v31Persist(owner,m)&&bridge.v128DocOpen(owner,fileKey,name))return;
+   let blob=await v31Get(owner,m);
+   if(!allowed())return;
+   if(!blob){
+    const r=await sb.storage.from('lumza-media').createSignedUrl(m.media_url,300,{download:name});
+    if(!allowed())return;if(r.error||!r.data?.signedUrl)throw Error('Download unavailable');
+    if(!native){const a=document.createElement('a');a.href=r.data.signedUrl;a.download=name;a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();return;}
+    b.textContent='Downloading… '+name;
+    const response=await fetch(r.data.signedUrl,{cache:'no-store'});
+    if(!response.ok)throw Error('Download unavailable');
+    blob=await response.blob();
+   }
+   if(!allowed())return;
+   if(!native){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);return;}
+   if(!blob.size||blob.size>50*1024*1024)throw Error('File must be 50 MB or smaller');
+   token=bridge.v128DocBegin(owner,fileKey,name,blob.size,v31Persist(owner,m));
+   if(!token)throw Error('Could not prepare document');
+   for(let off=0;off<blob.size;off+=192*1024){
+    if(!allowed())return;
+    const part=await to64(blob.slice(off,off+192*1024));
+    if(!allowed())return;
+    if(!bridge.v128DocAppend(owner,token,part))throw Error('Could not save document');
+    b.textContent='Downloading '+Math.min(100,Math.round((off+192*1024)*100/blob.size))+'% · '+name;
+    await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   if(!allowed())return;
+   if(!bridge.v128DocFinish(owner,token))throw Error('Could not finish document');
+   finished=true;
+   if(allowed()&&!bridge.v128DocOpen(owner,fileKey,name))throw Error('Could not open document');
+  }catch(err){if(allowed())window.lumzaNotice?.(err?.message||'Download unavailable. Try again.');}
+  finally{if(token&&!finished)bridge?.v128DocAbort(owner,token);b.disabled=false;b.textContent='📄 '+name;}
+ };
+}"""
+s,n=re.subn(r'(?m)^function v31DocumentCard\(el,m\)\{[^\n]*\}',lambda _:doc_js,s,count=1)
+assert n==1,'Expected original document card'
+subprocess.run(['node','--check'],input=doc_js.encode(),check=True)
+p.write_text(s)
+
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+native=r"""    private data class V128Doc(val owner:String,val temporary:java.io.File,val finalFile:java.io.File,val size:Long)
+    private val v128Docs=mutableMapOf<String,V128Doc>()
+    private fun v128Allowed(owner:String)= (activity as? MainActivity)?.f1092ShareAllowed(owner)==true
+    private fun v128Hash(raw:String):String=java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun v128File(owner:String,key:String,name:String):java.io.File? {
+        if(!key.matches(Regex("[A-Za-z0-9_-]{1,120}")))return null
+        val clean=name.replace(Regex("[^\\p{L}\\p{N}._ ()-]"),"_").take(180).trim('.',' ').ifBlank{"document.bin"}
+        val dir=java.io.File(activity.cacheDir,"lumza-documents/"+v128Hash(owner+"|"+key))
+        return java.io.File(dir,clean)
+    }
+    @Synchronized @JavascriptInterface fun v128DocBegin(owner:String,key:String,name:String,size:Long,persist:Boolean):String {
+        if(!v128Allowed(owner)||size<=0||size>50L*1024*1024)return ""
+        return runCatching{
+            val root=java.io.File(activity.cacheDir,"lumza-documents")
+            val now=System.currentTimeMillis()
+            root.listFiles()?.forEach{dir->if(dir.isDirectory&&now-dir.lastModified()>7L*24*60*60*1000&&!v128Docs.values.any{it.temporary.parentFile==dir})dir.deleteRecursively()}
+            val file=v128File(owner,key,name)?:return ""
+            file.parentFile?.mkdirs()
+            val token=java.util.UUID.randomUUID().toString()
+            val temp=java.io.File(file.parentFile,"."+token+".part")
+            if(!temp.createNewFile())return ""
+            v128Docs[token]=V128Doc(owner,temp,file,size)
+            if(!persist)file.delete()
+            token
+        }.getOrDefault("")
+    }
+    @Synchronized @JavascriptInterface fun v128DocAppend(owner:String,token:String,data:String):Boolean {
+        val doc=v128Docs[token]?:return false
+        if(doc.owner!=owner||!v128Allowed(owner)||data.length>280000)return false
+        return runCatching{
+            val bytes=android.util.Base64.decode(data,android.util.Base64.DEFAULT)
+            if(doc.temporary.length()+bytes.size>doc.size)return false
+            doc.temporary.appendBytes(bytes);true
+        }.getOrDefault(false)
+    }
+    @Synchronized @JavascriptInterface fun v128DocFinish(owner:String,token:String):Boolean {
+        val doc=v128Docs[token]?:return false
+        if(doc.owner!=owner||!v128Allowed(owner)||doc.temporary.length()!=doc.size)return false
+        return runCatching{
+            if(doc.finalFile.exists())doc.finalFile.delete()
+            if(!doc.temporary.renameTo(doc.finalFile))return false
+            doc.finalFile.parentFile?.setLastModified(System.currentTimeMillis())
+            v128Docs.remove(token);true
+        }.getOrDefault(false)
+    }
+    @Synchronized @JavascriptInterface fun v128DocAbort(owner:String,token:String){
+        val doc=v128Docs[token]?:return
+        if(doc.owner==owner){doc.temporary.delete();v128Docs.remove(token)}
+    }
+    @JavascriptInterface fun v128DocOpen(owner:String,key:String,name:String):Boolean {
+        if(!v128Allowed(owner))return false
+        val file=v128File(owner,key,name)?:return false
+        if(!file.isFile||file.length()<=0)return false
+        activity.runOnUiThread{
+            if(!v128Allowed(owner)||activity.isFinishing||activity.isDestroyed)return@runOnUiThread
+            try{
+                val uri=androidx.core.content.FileProvider.getUriForFile(activity,activity.packageName+".capture",file)
+                val ext=file.extension.lowercase(java.util.Locale.ROOT)
+                val mime=if(ext=="apk")"application/vnd.android.package-archive" else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?:"application/octet-stream"
+                val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                intent.clipData=android.content.ClipData.newRawUri("LUMZA document",uri)
+                activity.startActivity(intent)
+            }catch(_:Exception){
+                android.widget.Toast.makeText(activity,"No app available to open this file",android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        return true
+    }
+
+"""
+anchor='    @JavascriptInterface fun f1048OpenAttachment(raw: String): Boolean {'
+assert s.count(anchor)==1,'Expected existing attachment bridge'
+p.write_text(s.replace(anchor,native+anchor,1))
+
+paths=Path('app/src/main/res/xml/lumza_capture_paths.xml')
+s=paths.read_text()
+assert s.count('</paths>')==1
+paths.write_text(s.replace('</paths>','<cache-path name="lumza_documents" path="lumza-documents/"/></paths>',1))
+
+# Android itself must request installation consent; never bypass it.
+manifest=Path('app/src/main/AndroidManifest.xml')
+m=manifest.read_text()
+if 'android.permission.REQUEST_INSTALL_PACKAGES' not in m:
+    m=m.replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',1)
+assert 'android.permission.REQUEST_INSTALL_PACKAGES' in m
+manifest.write_text(m)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.188"')==1
+g.write_text(t.replace('versionName = "1.2.188"','versionName = "1.2.189"'))
+print('V128: chat document opens via private local file and native Android viewer; explicit APK install confirmation',flush=True)
