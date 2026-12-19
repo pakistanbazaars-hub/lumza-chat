@@ -940,3 +940,24 @@ t=g.read_text()
 assert t.count('versionName = "1.2.186"')==1
 g.write_text(t.replace('versionName = "1.2.186"','versionName = "1.2.187"'))
 print('V126: legacy share modal removed; real Chats list and composer for all file types; non-resizable main activity',flush=True)
+
+
+# V127: allow ordinary Android screenshots and user-started screen recording
+# across LUMZA-owned screens. Do not request or start any capture.
+root=Path('app/src/main')
+for native in root.rglob('*'):
+    if native.suffix not in ('.kt','.java'):continue
+    code=native.read_text()
+    original=code
+    # Disable the secure-window bit only, preserving any other window flags.
+    code=re.sub(r'(?m)^[ \t]*import[ \t]+(?:static[ \t]+)?android\.view\.WindowManager\.LayoutParams\.FLAG_SECURE[ \t]*;?[ \t]*\n','',code)
+    code=re.sub(r'(?<![\w.])(?:(?:android\.view\.)?WindowManager\.LayoutParams\.|LayoutParams\.)?FLAG_SECURE\b','0',code)
+    # SurfaceView can independently prevent capture even in a non-secure window.
+    code=re.sub(r'\.setSecure\(\s*true\s*\)', '.setSecure(false)',code)
+    if code!=original:native.write_text(code)
+# Keep other Android permissions, authentication and capture consent unchanged.
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.187"')==1
+g.write_text(t.replace('versionName = "1.2.187"','versionName = "1.2.188"'))
+print('V127: allow system screenshots and user-started screen recording in LUMZA screens',flush=True)
