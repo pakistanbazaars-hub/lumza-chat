@@ -681,8 +681,8 @@ p.write_text(s)
 # phone number or contacts. Native UI-thread sampling complements WebView timers.
 p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
 s=p.read_text()
-rep("    fun f1130ActiveCall() = f1118VideoCall || f1130AudioCall",
-"""    fun f1130ActiveCall() = f1118VideoCall || f1130AudioCall
+rep("    private var f1122StatusPip = false",
+"""    private var f1122StatusPip = false
     private val v124PhoneHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var v124Watching = false
     private var v124LastState: Boolean? = null
