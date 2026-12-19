@@ -154,21 +154,36 @@ jobs:
           unset LUMZA_SIGNING_BUNDLE
           actual="$(keytool -exportcert -keystore "$RUNNER_TEMP/lumza-update.p12" -storetype PKCS12 -storepass:env LUMZA_KS_PASS -alias lumza-permanent | sha256sum | awk '{print $1}')"
           [[ "$actual" == "$EXPECTED_SIGNER" ]] || { echo "::error::Permanent LUMZA signing certificate mismatch"; exit 1; }
+          echo "Stored signing certificate verified."
           mkdir -p apk-output
           mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*.apk')
-          [[ "${#apks[@]}" == 1 ]]
+          [[ "${#apks[@]}" == 1 ]] || { echo "::error::Expected exactly one built APK, found ${#apks[@]}"; exit 1; }
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
           SIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -1)"
-          [[ -x "$SIGNER" ]]
+          [[ -x "$SIGNER" ]] || { echo "::error::Android apksigner not available"; exit 1; }
           "$SIGNER" sign --ks "$RUNNER_TEMP/lumza-update.p12" --ks-type PKCS12 --ks-key-alias lumza-permanent --ks-pass env:LUMZA_KS_PASS --key-pass env:LUMZA_KS_PASS --out apk-output/LUMZA-Update.apk "${apks[0]}"
           "$SIGNER" verify --verbose --print-certs apk-output/LUMZA-Update.apk > "$RUNNER_TEMP/lumza-cert.txt"
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/lumza-cert.txt" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$actual" == "$EXPECTED_SIGNER" ]]
-          [[ "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/lumza-cert.txt")" == 1 ]]
-          BADGING="$("$(dirname "$SIGNER")/aapt2" dump badging apk-output/LUMZA-Update.apk | head -1)"
+          # Verification prints public certificate information only.
+          cat "$RUNNER_TEMP/lumza-cert.txt"
+          python3 - <<'PY'
+          import os, pathlib, re
+          certs = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "lumza-cert.txt").read_text()
+          digests = re.findall(r"(?mi)^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f:]+)\s*$", certs)
+          assert len(digests) == 1, "Expected exactly one signing certificate"
+          assert digests[0].replace(":", "").lower() == os.environ["EXPECTED_SIGNER"], "Wrong signing certificate"
+          print("APK signing certificate verified")
+          PY
+          "$(dirname "$SIGNER")/aapt2" dump badging apk-output/LUMZA-Update.apk > "$RUNNER_TEMP/lumza-badging.txt"
           EXPECTED_CODE="$((1000 + GITHUB_RUN_NUMBER))"
-          [[ "$BADGING" == *"name='com.lumza.app'"* ]]
-          [[ "$BADGING" == *"versionCode='$EXPECTED_CODE'"* ]]
+          python3 - <<'PY'
+          import os, pathlib, re
+          text = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "lumza-badging.txt").read_text()
+          package = next(line for line in text.splitlines() if line.startswith("package:"))
+          print(package)
+          assert "name='com.lumza.app'" in package, "Application ID mismatch"
+          expected = 1000 + int(os.environ["GITHUB_RUN_NUMBER"])
+          assert f"versionCode='{expected}'" in package, "Version code mismatch"
+          PY
           rm -f apk-output/*.idsig
           echo "Verified permanent signed LUMZA update, versionCode $EXPECTED_CODE."
 
