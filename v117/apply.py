@@ -370,3 +370,65 @@ t=g.read_text()
 assert t.count('versionName = "1.2.180"')==1
 g.write_text(t.replace('versionName = "1.2.180"','versionName = "1.2.181"'))
 print('V120 professional UI: scoped home/settings/menu styles, LTR and search label; existing functionality retained',flush=True)
+
+
+# V121: incoming-call notification navigation reliability.
+# Keep notification proof, owner, biometric, expiry and blocked-contact checks.
+s=p.read_text()
+# A visible call belonging to the verified pending notification can be restored
+# without waiting on a redundant network round trip. Never auto-answer.
+rep(""" const sameAction=()=>{try{return JSON.parse(bridge.peekPendingCallAction()||'null')?.token===intent.token;}catch(_){return false;}};
+ try{""",""" const sameAction=()=>{try{return JSON.parse(bridge.peekPendingCallAction()||'null')?.token===intent.token;}catch(_){return false;}};
+ const reveal=()=>{
+  if(!current()||!sameAction()||activeCall?.id!==intent.call_id||activeCall.role!=='callee'||f1119Pending(intent.call_id))return false;
+  if(f1077Minimized)f1077Minimize();
+  const overlay=$('callOverlay');
+  if(!overlay)return false;
+  overlay.classList.remove('hidden');
+  // Ordinary menus/dialogs must not cover the authenticated call page.
+  // Do not dismiss biometric/authentication or any unrelated security UI.
+  if(typeof window.lumzaCloseHomeMenu==='function')window.lumzaCloseHomeMenu();
+  for(const d of document.querySelectorAll('dialog.v120AccountChooser[open]'))d.close();
+  return overlay.isConnected&&!overlay.classList.contains('hidden')&&overlay.getClientRects().length>0;
+ };
+ try{
+  if(reveal()){done();return;}""")
+rep("if(Date.now()-v117CallIntent.started<12000){f1128Retry();return;}","if(Date.now()-v117CallIntent.started<45000){f1128Retry();return;}")
+rep("if(call.status==='accepted'&&activeCall?.id===call.id){if(f1077Minimized)f1077Minimize();$('callOverlay').classList.remove('hidden');done();return;}","if(call.status==='accepted'&&activeCall?.id===call.id){if(reveal())done();else f1128Retry();return;}")
+rep("""  if(f1077Minimized)f1077Minimize();$('callOverlay').classList.remove('hidden');
+
+  done();""","""  if(reveal())done();else f1128Retry();""")
+# Catch a native callback during startup, a background/foreground transition,
+# or a WebView focus change; the bridge retains and verifies the actual token.
+rep("window.LUMZAAndroidCallIntentReady=()=>{void processPendingNativeCallAction();};","""window.LUMZAAndroidCallIntentReady=()=>{
+ void processPendingNativeCallAction();
+ for(const delay of [250,800,1600,3000])setTimeout(()=>{if(!document.hidden)void processPendingNativeCallAction();},delay);
+};""")
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'const reveal=()=>{' in raw and 'processPendingNativeCallAction' in raw:
+  subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+# Native Activity: repeat delivery on the UI thread while the authenticated
+# notification is still pending. Existing JS/native token checks prevent repeats.
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep("""        web.evaluateJavascript("window.LUMZAAndroidCallIntentReady?.();", null)
+    }
+
+    override fun onWindowFocusChanged""","""        web.evaluateJavascript("window.LUMZAAndroidCallIntentReady?.();", null)
+        for (delay in longArrayOf(300L, 900L, 1800L, 3500L)) {
+            web.postDelayed({
+                if (!isFinishing && !isDestroyed && f1092TrustedPage && f1118Resumed &&
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).contains("pending_call_id")) {
+                    web.evaluateJavascript("window.LUMZAAndroidCallIntentReady?.();", null)
+                }
+            }, delay)
+        }
+    }
+
+    override fun onWindowFocusChanged""")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.181"')==1
+g.write_text(t.replace('versionName = "1.2.181"','versionName = "1.2.182"'))
+print('V121: retry verified notification navigation across lifecycle and restore visible call page without automatic answer',flush=True)
