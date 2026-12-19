@@ -1116,7 +1116,7 @@ print('V128: chat document opens via private local file and native Android viewe
 # Preserve existing explicit hidden/expiry/delete-for-everyone checks.
 p=Path('app/src/main/assets/index.html')
 s=p.read_text()
-a="for(const m of cached){if(!latestIds.has(String(m.id))&&(!boundary||m.created_at>=boundary)){pane.querySelector('[data-msg=\"'+m.id+'\"]')?.remove();f1104Cache.get(conv)?.delete(m.id);}}"
+a="for(const m of cached){if(!latestIds.has(String(m.id))&&(!boundary||m.created_at>=boundary)&&f1104Cache.get(conv)?.get(m.id)===v116Snapshot.get(m.id)){pane.querySelector('[data-msg=\"'+m.id+'\"]')?.remove();f1104Cache.get(conv)?.delete(m.id);}}"
 b="for(const m of cached){if(f1013Hidden(m,owner)||m.deleted_for_everyone){pane.querySelector('[data-msg=\"'+m.id+'\"]')?.remove();f1104Cache.get(conv)?.delete(m.id);}}"
 assert s.count(a)==1,'Expected server-missing reconciliation'
 s=s.replace(a,b,1)
