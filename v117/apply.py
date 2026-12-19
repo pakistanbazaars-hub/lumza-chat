@@ -1162,3 +1162,33 @@ t=g.read_text()
 assert t.count('versionName = "1.2.190"')==1
 g.write_text(t.replace('versionName = "1.2.190"','versionName = "1.2.191"'))
 print("V130: in-chat download/install card, cached file reuse and explicit Android install permission",flush=True)
+
+
+
+# V131: download complete voice blobs before playback; retain existing privacy gates.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+start=s.index('function v31AudioCard(')
+end=s.find('\nfunction ',start+1)
+assert end>start
+part=s[start:end]
+a="const {data,error}=await sb.storage.from('lumza-media').createSignedUrl(m.media_url,3600);if(!alive()||error||!data?.signedUrl)return false;a.preload='auto';a.src=data.signedUrl;expiry=Date.now()+3600000;loaded=true;return true;"
+b="""const {data,error}=await sb.storage.from('lumza-media').createSignedUrl(m.media_url,300);if(!alive()||error||!data?.signedUrl)return false;const response=await fetch(data.signedUrl,{cache:'no-store',signal:AbortSignal.timeout(120000)});if(!alive()||!response.ok||Number(response.headers.get('content-length'))>v31MaxVideo)return false;const full=await response.blob();if(!alive()||!full.size||full.size>v31MaxVideo)return false;const complete=new Blob([full],{type:m.media_type||full.type||'audio/webm'});if(v31Persist(owner,m))await v31Put(owner,m,complete);if(!alive())return false;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(complete);a.preload='auto';a.src=url;expiry=Infinity;loaded=true;return true;"""
+assert part.count(a)==1,'Expected voice streaming fallback'
+part=part.replace(a,b,1)
+a="const dispose=()=>"
+b="""const voiceTime=el.querySelector('.f1086VoiceTime');
+ if(voiceTime&&!loaded)voiceTime.textContent='Tap to load';
+ a.addEventListener('error',()=>{if(!alive())return;loaded=false;expiry=0;if(url){URL.revokeObjectURL(url);url=null;}if(voiceTime)voiceTime.textContent='Retry';});
+ const dispose=()=>"""
+assert part.count(a)==1,'Expected voice disposal'
+part=part.replace(a,b,1)
+s=s[:start]+part+s[end:]
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'function v31AudioCard' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.191"')==1
+g.write_text(t.replace('versionName = "1.2.191"','versionName = "1.2.192"'))
+print('V131: complete voice file download and local cache before playback; no premature cleanup acknowledgement',flush=True)
