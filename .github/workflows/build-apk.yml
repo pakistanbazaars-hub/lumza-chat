@@ -120,31 +120,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Validate permanent signing key
-        env:
-          LUMZA_KS_B64: ${{ secrets.LUMZA_SIGNING_KEYSTORE_BASE64 || secrets.LUMZA_KEYSTORE_BASE64 }}
-          LUMZA_KS_PASS: ${{ secrets.LUMZA_KEYSTORE_PASSWORD }}
-          LUMZA_KEY_ALIAS: ${{ secrets.LUMZA_KEY_ALIAS }}
-          LUMZA_KEY_PASS: ${{ secrets.LUMZA_KEY_PASSWORD }}
-          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$LUMZA_KS_B64" || -z "$LUMZA_KS_PASS" || -z "$LUMZA_KEY_ALIAS" || -z "$EXPECTED_SIGNER" ]]; then
-            echo "::error::Permanent LUMZA signing credentials are missing. No incompatible APK will be published."
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$LUMZA_KS_B64" | base64 --decode > "$RUNNER_TEMP/lumza-update.keystore"
-          expected="$(printf '%s' "$EXPECTED_SIGNER" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
-          actual="$(keytool -exportcert -keystore "$RUNNER_TEMP/lumza-update.keystore" -storepass:env LUMZA_KS_PASS -alias "$LUMZA_KEY_ALIAS" | sha256sum | awk '{print $1}')"
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Signing certificate does not match the pinned LUMZA update certificate. Publication blocked."
-            exit 1
-          fi
-          echo "Permanent certificate verified."
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -155,36 +130,51 @@ jobs:
 
       - name: Sign and verify update APK
         env:
-          LUMZA_KS_PASS: ${{ secrets.LUMZA_KEYSTORE_PASSWORD }}
-          LUMZA_KEY_ALIAS: ${{ secrets.LUMZA_KEY_ALIAS }}
-          LUMZA_KEY_PASS: ${{ secrets.LUMZA_KEY_PASSWORD || secrets.LUMZA_KEYSTORE_PASSWORD }}
-          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 }}
+          LUMZA_SIGNING_BUNDLE: ${{ secrets.LUMZA_PERMANENT_SIGNING }}
+          EXPECTED_SIGNER: '5831bfe63885e11a94786795f8393bcb3e30afdb7c55b91466efe06cbe8b86a4'
         shell: bash
         run: |
           set -euo pipefail
-          trap 'rm -f "$RUNNER_TEMP/lumza-update.keystore"' EXIT
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/lumza-update.p12" "$RUNNER_TEMP/lumza-password"' EXIT
+          python3 - <<'PY'
+          import os, json, base64, pathlib
+          if not os.environ.get("LUMZA_SIGNING_BUNDLE"):
+              raise SystemExit("Missing LUMZA_PERMANENT_SIGNING secret")
+          data = json.loads(os.environ["LUMZA_SIGNING_BUNDLE"])
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          (temp / "lumza-update.p12").write_bytes(base64.b64decode(data["keystore"], validate=True))
+          password = data["password"]
+          if not isinstance(password, str) or len(password) < 24 or not password.isalnum():
+              raise SystemExit("Invalid signing bundle password")
+          (temp / "lumza-password").write_text(password)
+          PY
+          export LUMZA_KS_PASS="$(cat "$RUNNER_TEMP/lumza-password")"
+          echo "::add-mask::$LUMZA_KS_PASS"
+          unset LUMZA_SIGNING_BUNDLE
+          actual="$(keytool -exportcert -keystore "$RUNNER_TEMP/lumza-update.p12" -storetype PKCS12 -storepass:env LUMZA_KS_PASS -alias lumza-permanent | sha256sum | awk '{print $1}')"
+          [[ "$actual" == "$EXPECTED_SIGNER" ]] || { echo "::error::Permanent LUMZA signing certificate mismatch"; exit 1; }
           mkdir -p apk-output
           mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*.apk')
           [[ "${#apks[@]}" == 1 ]]
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
           SIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -1)"
           [[ -x "$SIGNER" ]]
-          "$SIGNER" sign --ks "$RUNNER_TEMP/lumza-update.keystore" --ks-key-alias "$LUMZA_KEY_ALIAS" --ks-pass env:LUMZA_KS_PASS --key-pass env:LUMZA_KEY_PASS --out apk-output/LUMZA-Update.apk "${apks[0]}"
+          "$SIGNER" sign --ks "$RUNNER_TEMP/lumza-update.p12" --ks-type PKCS12 --ks-key-alias lumza-permanent --ks-pass env:LUMZA_KS_PASS --key-pass env:LUMZA_KS_PASS --out apk-output/LUMZA-Update.apk "${apks[0]}"
           "$SIGNER" verify --verbose --print-certs apk-output/LUMZA-Update.apk > "$RUNNER_TEMP/lumza-cert.txt"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/lumza-cert.txt" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          expected="$(printf '%s' "$EXPECTED_SIGNER" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$actual" == "$expected" ]]
+          [[ "$actual" == "$EXPECTED_SIGNER" ]]
           [[ "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/lumza-cert.txt")" == 1 ]]
           BADGING="$("$(dirname "$SIGNER")/aapt2" dump badging apk-output/LUMZA-Update.apk | head -1)"
           EXPECTED_CODE="$((1000 + GITHUB_RUN_NUMBER))"
           [[ "$BADGING" == *"name='com.lumza.app'"* ]]
           [[ "$BADGING" == *"versionCode='$EXPECTED_CODE'"* ]]
           rm -f apk-output/*.idsig
-          echo "Verified signed com.lumza.app update, versionCode $EXPECTED_CODE."
+          echo "Verified permanent signed LUMZA update, versionCode $EXPECTED_CODE."
 
       - name: Remove signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/lumza-update.keystore"
+        run: rm -f "$RUNNER_TEMP/lumza-update.p12" "$RUNNER_TEMP/lumza-password"
 
       - name: Upload verified update APK
         uses: actions/upload-artifact@v4
