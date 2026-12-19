@@ -969,24 +969,30 @@ p=Path('app/src/main/assets/index.html')
 s=p.read_text()
 doc_js=r"""function v31DocumentCard(el,m){
  const owner=me.id,b=document.createElement('button'),name=m.media_name||'document',id=String(m.id);
- b.className='file-link';b.type='button';b.textContent='📄 '+name;el.append(b);
- const allowed=()=>el.isConnected&&activeConversation===m.conversation_id&&v31Allowed(owner,m);
+ b.className='file-link';b.type='button';el.append(b);
+ const isApk=/\.apk$/i.test(name);
+ const allowed=()=>me?.id===owner&&activeConversation===m.conversation_id&&v31Allowed(owner,m);
  const bridge=window.LUMZAAndroid, native=!!bridge?.v128DocBegin;
  const key=()=>v31Persist(owner,m)?id:id+'-'+Math.random().toString(36).slice(2);
+ const ready=()=>native&&v31Persist(owner,m)&&!!bridge.v130DocReady?.(owner,id,name);
+ const paint=(status)=>{b.textContent='';const title=document.createElement('span');title.textContent='📄 '+name;title.style.cssText='display:block;overflow-wrap:anywhere;font-weight:600';b.append(title);const detail=document.createElement('span');detail.textContent=status||(ready()?(isApk?'✓ Downloaded · Install':'✓ Downloaded · Open'):(isApk?'↓ Download & Install':'↓ Download'));detail.style.cssText='display:block;font-size:12px;margin-top:5px;opacity:.85';b.append(detail);};
+ b.style.cssText='display:block;max-width:100%;width:100%;padding:10px 12px;border:1px solid #6e91b2;border-radius:10px;background:#17436b;color:#fff;text-align:left;white-space:normal;cursor:pointer';paint();
  const to64=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=reject;reader.readAsDataURL(blob);});
  b.onclick=async e=>{
   e.stopPropagation();if(b.disabled||!allowed())return;b.disabled=true;
   let token='',finished=false;
   try{
    const fileKey=key();
-   if(native&&v31Persist(owner,m)&&bridge.v128DocOpen(owner,fileKey,name))return;
+   if(native&&v31Persist(owner,m)&&bridge.v128DocOpen(owner,fileKey,name)){paint();return;}
+   if(isApk&&!native)throw Error('Install requires the updated LUMZA Android app');
+   paint('Downloading…');
    let blob=await v31Get(owner,m);
    if(!allowed())return;
    if(!blob){
     const r=await sb.storage.from('lumza-media').createSignedUrl(m.media_url,300,{download:name});
     if(!allowed())return;if(r.error||!r.data?.signedUrl)throw Error('Download unavailable');
     if(!native){const a=document.createElement('a');a.href=r.data.signedUrl;a.download=name;a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();return;}
-    b.textContent='Downloading… '+name;
+    paint('Downloading…');
     const response=await fetch(r.data.signedUrl,{cache:'no-store'});
     if(!response.ok)throw Error('Download unavailable');
     blob=await response.blob();
@@ -1001,15 +1007,15 @@ doc_js=r"""function v31DocumentCard(el,m){
     const part=await to64(blob.slice(off,off+192*1024));
     if(!allowed())return;
     if(!bridge.v128DocAppend(owner,token,part))throw Error('Could not save document');
-    b.textContent='Downloading '+Math.min(100,Math.round((off+192*1024)*100/blob.size))+'% · '+name;
+    paint('Downloading '+Math.min(100,Math.round((off+192*1024)*100/blob.size))+'%');
     await new Promise(resolve=>setTimeout(resolve,0));
    }
    if(!allowed())return;
    if(!bridge.v128DocFinish(owner,token))throw Error('Could not finish document');
    finished=true;
    if(allowed()&&!bridge.v128DocOpen(owner,fileKey,name))throw Error('Could not open document');
-  }catch(err){if(allowed())window.lumzaNotice?.(err?.message||'Download unavailable. Try again.');}
-  finally{if(token&&!finished)bridge?.v128DocAbort(owner,token);b.disabled=false;b.textContent='📄 '+name;}
+  }catch(err){if(allowed()){const msg=err?.message||'Download unavailable. Try again.';window.lumzaNotice?.(msg);paint(msg+' · Tap to retry');}}
+  finally{if(token&&!finished)bridge?.v128DocAbort(owner,token);b.disabled=false;if(finished||ready())paint();}
  };
 }"""
 s,n=re.subn(r'(?m)^function v31DocumentCard\(el,m\)\{[^\n]*\}',lambda _:doc_js,s,count=1)
@@ -1068,6 +1074,11 @@ native=r"""    private data class V128Doc(val owner:String,val temporary:java.io
         val doc=v128Docs[token]?:return
         if(doc.owner==owner){doc.temporary.delete();v128Docs.remove(token)}
     }
+    @JavascriptInterface fun v130DocReady(owner:String,key:String,name:String):Boolean {
+        if(!v128Allowed(owner))return false
+        val file=v128File(owner,key,name)?:return false
+        return file.isFile&&file.length()>0
+    }
     @JavascriptInterface fun v128DocOpen(owner:String,key:String,name:String):Boolean {
         if(!v128Allowed(owner))return false
         val file=v128File(owner,key,name)?:return false
@@ -1077,6 +1088,12 @@ native=r"""    private data class V128Doc(val owner:String,val temporary:java.io
             try{
                 val uri=androidx.core.content.FileProvider.getUriForFile(activity,activity.packageName+".capture",file)
                 val ext=file.extension.lowercase(java.util.Locale.ROOT)
+                if(ext=="apk"&&android.os.Build.VERSION.SDK_INT>=26&&!activity.packageManager.canRequestPackageInstalls()){
+                    android.app.AlertDialog.Builder(activity).setTitle("Install APK").setMessage("Allow LUMZA to install apps from this source, then return and tap Install on the file. Android will ask you to confirm installation.").setNegativeButton("Cancel",null).setPositiveButton("Open settings"){_,_->
+                        runCatching{activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+activity.packageName)))}.onFailure{android.widget.Toast.makeText(activity,"Open Settings to allow LUMZA to install apps",android.widget.Toast.LENGTH_LONG).show()}
+                    }.show()
+                    return@runOnUiThread
+                }
                 val mime=if(ext=="apk")"application/vnd.android.package-archive" else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?:"application/octet-stream"
                 val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 intent.clipData=android.content.ClipData.newRawUri("LUMZA document",uri)
@@ -1138,3 +1155,10 @@ t=g.read_text()
 assert t.count('versionName = "1.2.189"')==1
 g.write_text(t.replace('versionName = "1.2.189"','versionName = "1.2.190"'))
 print('V129: preserve locally cached chat messages across server retention cleanup',flush=True)
+
+# V130: explicit APK download/install card and Android installation permission flow.
+g=Path("app/build.gradle.kts")
+t=g.read_text()
+assert t.count('versionName = "1.2.190"')==1
+g.write_text(t.replace('versionName = "1.2.190"','versionName = "1.2.191"'))
+print("V130: in-chat download/install card, cached file reuse and explicit Android install permission",flush=True)
