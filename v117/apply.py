@@ -513,3 +513,79 @@ t=g.read_text()
 assert t.count('versionName = "1.2.182"')==1
 g.write_text(t.replace('versionName = "1.2.182"','versionName = "1.2.183"'))
 print('V122: capsule voice players, fixed menu spacing, existing playback and delete handlers preserved',flush=True)
+
+
+# V123: latency improvements without changing privacy, delivery truth or retention.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+# Reserve a voice preparation slot for an explicit Play tap. Background
+# prefetch uses two slots; a user-requested job may use a third.
+rep("function v33VoicePump(){while(v33VoiceActive<3&&v33VoiceQueue.length){const job=v33VoiceQueue.shift();if(!job.alive()){job.resolve(false);continue;}v33VoiceActive++;Promise.resolve().then(job.run).then(job.resolve,()=>job.resolve(false)).finally(()=>{v33VoiceActive--;v33VoicePump();});}}",
+"""function v33VoicePump(){
+ while(v33VoiceQueue.length){
+  const job=v33VoiceQueue[0];
+  if(!job.alive()){v33VoiceQueue.shift();job.resolve(false);continue;}
+  if(v33VoiceActive>=(job.urgent?3:2))break;
+  v33VoiceQueue.shift();v33VoiceActive++;
+  Promise.resolve().then(job.run).then(job.resolve,()=>job.resolve(false)).finally(()=>{v33VoiceActive--;v33VoicePump();});
+ }
+}""")
+rep("function v33VoicePrepare(run,alive,urgent=false){return new Promise(resolve=>{const job={run,alive,resolve};if(urgent)v33VoiceQueue.unshift(job);else v33VoiceQueue.push(job);v33VoicePump();});}",
+"""function v33VoicePrepare(run,alive,urgent=false){
+ let job;const result=new Promise(resolve=>{job={run,alive,resolve,urgent};if(urgent)v33VoiceQueue.unshift(job);else v33VoiceQueue.push(job);v33VoicePump();});
+ result.prioritize=()=>{const i=v33VoiceQueue.indexOf(job);if(i>=0){job.urgent=true;v33VoiceQueue.splice(i,1);v33VoiceQueue.unshift(job);v33VoicePump();}};
+ return result;
+}""")
+# Promote a queued preparation if the user taps Play before prefetch starts.
+rep("let busy=false,loaded=false,url=null,pending=null,expiry=0,near=null,watch=null,requested=false;","let busy=false,loaded=false,url=null,pending=null,queuedPreparation=null,expiry=0,near=null,watch=null,requested=false;")
+rep("if(pending)return pending;pending=v33VoicePrepare(async()=>{if(!alive())return false;","if(pending){if(urgent)queuedPreparation?.prioritize?.();return pending;}queuedPreparation=v33VoicePrepare(async()=>{if(!alive())return false;")
+rep("},alive,urgent).finally(()=>{pending=null;});return pending;};","},alive,urgent);pending=queuedPreparation.finally(()=>{pending=null;queuedPreparation=null;});return pending;};")
+# Deliver already-known conversation rows without waiting for a directory
+# lookup needed only by unknown conversations. Preserve the existing final
+# cache refresh, cursor and authenticated owner guard.
+rep("if(rows.some(m=>!chatOrderCache.byConversation?.[m.conversation_id]))await refreshChatOrderCache();if(me?.id!==o)return;for(const m of rows){v67Receive(m,o);window.f1028Incoming?.(m);}",
+"""const unknown=[];
+ const receive=m=>{v67Receive(m,o);window.f1028Incoming?.(m);};
+ for(const m of rows){if(me?.id!==o)return;if(chatOrderCache.byConversation?.[m.conversation_id])receive(m);else unknown.push(m);}
+ if(unknown.length){await refreshChatOrderCache();if(me?.id!==o)return;for(const m of unknown)receive(m);}""")
+# Reuse existing bounded TURN cache/in-flight request. Prewarm on the home
+# screen too, without requesting camera/mic or bypassing biometric checks.
+rep('(()=>{const warm=()=>{if(me?.id&&!document.hidden&&!activeCall&&!window.v46Hidden?.())void f1055RTCConfig();};window.addEventListener("online",warm);document.addEventListener("visibilitychange",warm);})();',
+'''(()=>{
+ let lastOwner='',lastWarm=0;
+ const warm=()=>{
+  const owner=me?.id;
+  if(!owner||document.hidden||activeCall||f1055Starting||window.v46Hidden?.()||navigator.onLine===false)return;
+  if(window.LUMZAAndroid?.isBiometricLockEnabled?.()&&!window.LUMZAAndroid?.isBiometricUnlocked?.())return;
+  const now=Date.now();
+  if(lastOwner===owner&&now-lastWarm<15000)return;
+  lastOwner=owner;lastWarm=now;void f1055RTCConfig();
+ };
+ window.addEventListener("online",()=>{lastWarm=0;warm();});
+ document.addEventListener("visibilitychange",warm);
+ window.addEventListener("focus",warm);
+ setInterval(warm,30000);
+})();''')
+# Verify the JS blocks and test urgent queue admission with a mocked queue.
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(k in raw for k in ('function v33VoicePump','const unknown=[];','lastOwner===owner&&now-lastWarm')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+start=s.index('function v33VoicePump()')
+end=s.index('function v31AudioCard(',start)
+queue=s[start:end]
+subprocess.run(['node','-e',"""
+const assert=require('node:assert/strict');
+let v33VoiceActive=0,v33VoiceQueue=[];
+"""+queue+"""
+;(async()=>{
+ const release=[];const run=()=>new Promise(r=>release.push(r));
+ const a=v33VoicePrepare(run,()=>true),b=v33VoicePrepare(run,()=>true),c=v33VoicePrepare(run,()=>true);
+ await Promise.resolve();assert.equal(v33VoiceActive,2);assert.equal(v33VoiceQueue.length,1);
+ c.prioritize();await Promise.resolve();assert.equal(v33VoiceActive,3);assert.equal(v33VoiceQueue.length,0);
+ release.forEach(r=>r(true));await Promise.all([a,b,c]);console.log('Voice queue priority verified');
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""],check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.183"')==1
+g.write_text(t.replace('versionName = "1.2.183"','versionName = "1.2.184"'))
+print('V123: prioritize requested voice playback, immediate known-chat catch-up, bounded foreground TURN warmup',flush=True)
