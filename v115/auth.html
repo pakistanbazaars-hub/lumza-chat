@@ -1,0 +1,68 @@
+<style id="v115AuthCSS">
+#authCard #f66old:not([hidden]){justify-content:flex-start!important;gap:12px!important;padding-top:clamp(16px,3.6vh,30px)!important;padding-bottom:24px!important}
+#authCard #f66old .f72bar{margin-bottom:4px!important}
+#authCard #f66old #v115AuthTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px;padding:5px;border:1px solid #314c43;border-radius:16px;background:#11221e}
+#authCard #f66old #v115AuthTabs button{display:block!important;box-sizing:border-box;width:100%!important;min-height:46px!important;border-radius:11px!important;border:1px solid transparent!important;background:transparent!important;color:#c5d3cf!important;font-weight:700!important;font-size:15px!important;padding:8px 4px!important;margin:0!important;white-space:nowrap}
+#authCard #f66old #v115AuthTabs button[aria-selected=true]{background:#21c063!important;color:#082216!important}
+#authCard #f66old #v115Registration[hidden],#authCard #f66old #v113LoginForm[hidden],#authCard #f66old #v113LoginGmailWrap[hidden],#authCard #f66old #f83AgentLogin{display:none!important}
+#authCard #f66old #v115Registration:not([hidden]),#authCard #f66old #v113LoginForm:not([hidden]){display:block!important;width:100%;margin:8px 0 0!important;text-align:left}
+#authCard #f66old #v115Registration .field:not([hidden]){display:flex!important}
+#authCard #f66old #v113LoginForm label,#authCard #f66old #v115Registration label{font-size:14px!important;font-weight:650!important;color:#c9d6d1!important;margin:12px 0 5px!important}
+#authCard #f66old #v113LoginForm input,#authCard #f66old #v115Registration input,#authCard #f66old #v115Registration select{min-height:48px!important;background:#14251f55!important;border-bottom:1.5px solid #32875c!important;padding:9px 10px!important;border-radius:8px 8px 0 0!important}
+#authCard #f66old input.v113Invalid,#authCard #f66old input.v115Invalid{border:1.5px solid #ff626a!important;box-shadow:none!important;outline:1px solid #ff626a!important;outline-offset:0}
+#authCard #f66old label.v113InvalidLabel,#authCard #f66old label.v115InvalidLabel{color:#ff767b!important}
+#authCard #f66old #v113LoginForm .f1088pw>input,#authCard #f66old #v115Registration .f1088pw>input{padding-inline-end:54px!important}
+#authCard #f66old #v113LoginSubmit,#authCard #f66old #authAction{width:100%!important;min-height:50px!important;margin:20px 0 8px!important;border-radius:14px!important;background:#21c063!important;color:#071d13!important;font-size:16px!important;font-weight:750!important}
+#authCard #f66old #v115RegistrationDone{color:#46db88!important;text-align:left;font-size:13px;margin:4px 0}
+#authCard #f66old #v115RegistrationDone[hidden]{display:none!important}
+#authCard #f66old #v113LoginError{margin:8px 0}
+</style>
+<script id="v115AuthLayout">
+(()=>{
+const q=id=>document.getElementById(id),page=q('f66old'),login=q('v113LoginForm');if(!page||!login)return;
+const tabs=document.createElement('div');tabs.id='v115AuthTabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Account access');
+const regTab=q('registerTab'),logTab=q('loginTab');
+for(const [b,label,controls] of [[regTab,'Create Account','v115Registration'],[logTab,'Login','v113LoginForm']]){b.textContent=label;b.setAttribute('role','tab');b.setAttribute('aria-controls',controls);}
+tabs.append(regTab,logTab);q('f69title').before(tabs);
+const reg=document.createElement('section');reg.id='v115Registration';reg.hidden=true;reg.setAttribute('aria-labelledby','registerTab');
+const fields=[q('signupFields'),q('f69country').closest('.field'),q('phone').closest('.field'),q('f72gmailField'),q('password').closest('.field'),q('authAction'),q('authStatus')];
+for(const node of fields){if(!node)throw Error('Registration field missing');node.classList.remove('v113OldSignIn');reg.append(node);}
+login.after(reg);login.setAttribute('aria-labelledby','loginTab');
+const done=document.createElement('p');done.id='v115RegistrationDone';done.hidden=true;done.setAttribute('role','status');login.before(done);
+const gmail=q('f71gmail'),label=q('f72gmailField').querySelector('label');
+label.textContent='Official Gmail (required)';gmail.required=true;
+const regPass=q('password'),loginPass=q('v113LoginPassword');
+function clearGmailError(){gmail.classList.remove('v115Invalid');gmail.removeAttribute('aria-invalid');label.classList.remove('v115InvalidLabel');}
+gmail.addEventListener('input',clearGmailError);
+function resetPass(i){i.type='password';}
+function paint(mode){
+ const isLogin=mode==='login';
+ reg.hidden=isLogin;login.hidden=!isLogin;
+ regTab.hidden=logTab.hidden=false;
+ regTab.setAttribute('aria-selected',String(!isLogin));logTab.setAttribute('aria-selected',String(isLogin));
+ regTab.tabIndex=isLogin?-1:0;logTab.tabIndex=isLogin?0:-1;
+ q('f69title').textContent=isLogin?'Welcome Back':'Create Your Account';
+ q('f69intro').textContent=isLogin?'Enter your username or registered number.':'Gmail verification is required.';
+ q('f83AgentLogin')?.setAttribute('hidden','');
+ if(isLogin){resetPass(regPass);}else{resetPass(loginPass);done.hidden=true;}
+ clearGmailError();
+}
+const oldMode=setAuthMode;
+setAuthMode=function(mode){const r=oldMode.apply(this,arguments);paint(mode);return r;};
+const oldClick=q('authAction').onclick;
+q('authAction').onclick=function(e){
+ if(authMode!=='register'||reg.hidden)return;
+ if(!/^[a-z0-9.]+(?:\+[a-z0-9._-]+)?@(?:gmail|googlemail)\.com$/i.test(gmail.value.trim())||!gmail.value.split('@')[0].split('+')[0].replace(/\./g,'')){
+  gmail.classList.add('v115Invalid');label.classList.add('v115InvalidLabel');gmail.setAttribute('aria-invalid','true');status('authStatus','Please enter your valid Official Gmail.');gmail.focus();gmail.scrollIntoView({block:'center'});return;
+ }
+ resetPass(regPass);return oldClick?.call(this,e);
+};
+window.v115RegistrationComplete=(phone,email)=>{
+ q('v113LoginUsername').value=phone;q('v113LoginUsername').dispatchEvent(new Event('input',{bubbles:true}));
+ q('v113LoginGmail').value=email;loginPass.value='';resetPass(loginPass);
+ done.textContent='Account created successfully. Please log in.';done.hidden=false;
+ loginPass.focus();
+};
+paint(authMode);
+})();
+</script>
