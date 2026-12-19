@@ -198,3 +198,175 @@ t=g.read_text()
 assert t.count('versionName = "1.2.179"')==1
 g.write_text(t.replace('versionName = "1.2.179"','versionName = "1.2.180"'))
 print('V119 dedup switcher by user ID, current session priority, local phone/email/username fallback; test passed',flush=True)
+
+
+# V120: approved presentation polish only. No routing, database, messaging,
+# call, session, premium or permission behavior changes.
+s=p.read_text()
+for selector in ['id="userList"','id="directorySearch"','id="settingsView"','f1144Label','f119PaintAccount']:
+ assert selector in s,selector
+# Scope visual overrides to home, menu, settings index and account chooser.
+# Preserve selected theme colors on Light and all actual message content.
+style=r'''<style id="v120ProfessionalUI">
+/* Home: LTR structure, natural bidi text within user content. */
+html body:not(.chat-mode) #lumzaHomeHeader,
+html body:not(.chat-mode) #chatsView .f76searchwrap,
+html body:not(.chat-mode) #userList,
+html body:not(.chat-mode) #appNav{direction:ltr!important;}
+html body:not(.chat-mode) #userList .contact{
+ direction:ltr!important;flex-direction:row!important;text-align:left!important;
+ min-height:69px!important;padding:10px 12px!important;gap:12px!important;
+ border-bottom:1px solid var(--line,#243239)!important;
+}
+html body:not(.chat-mode) #userList .contact .fix2Avatar,
+html body:not(.chat-mode) #userList .contact>img{
+ width:46px!important;height:46px!important;flex:0 0 46px!important;
+ border-radius:50%!important;order:-1;
+}
+html body:not(.chat-mode) #userList .contact b{
+ font-size:16px!important;font-weight:650!important;line-height:1.3!important;
+ text-align:left!important;unicode-bidi:plaintext;letter-spacing:0!important;
+}
+html body:not(.chat-mode) #userList .contact small:not([hidden]){
+ font-size:13px!important;line-height:1.35!important;font-weight:400!important;
+ margin-top:3px!important;unicode-bidi:plaintext;text-align:left!important;
+}
+html body:not(.chat-mode) #userList .contact .fix2Time{
+ order:2;flex-shrink:0;align-self:flex-start;text-align:right!important;
+ margin-top:4px!important;font-size:11px!important;line-height:1.4;
+}
+html body:not(.chat-mode) #userList .contact .f1028unread{
+ font-size:11px!important;min-width:18px;height:18px;
+}
+html body:not(.chat-mode) #userList .v25-cache-row{direction:ltr!important;text-align:left!important}
+html body:not(.chat-mode) #userList .contact .f1144ListVerified{font-size:11px!important;font-weight:650!important;gap:3px}
+html body:not(.chat-mode) #userList .contact .f1144ListVerified svg{width:13px;height:13px}
+html body:not(.chat-mode) #chatsView #directorySearch{
+ border-radius:24px!important;height:44px!important;font-size:15px!important;
+ text-align:left!important;direction:ltr!important;box-shadow:none!important;
+}
+html body:not(.chat-mode) #lumzaHomeHeader>strong{font-weight:700!important;letter-spacing:.35px!important}
+html body:not(.chat-mode) #lumzaHomeHeader>#f1015Shop:not([hidden]){animation:none!important;box-shadow:none!important;border-radius:8px!important}
+html body:not(.chat-mode) #appNav button>span:last-of-type{font-weight:600!important}
+html body:not(.chat-mode) #appNav{border-top:1px solid var(--line,#233137)!important}
+html body:not(.fix2Light):not(.chat-mode) #chatsView,
+html body:not(.fix2Light):not(.chat-mode) #chatsView .chatlayout,
+html body:not(.fix2Light):not(.chat-mode) #chatsView .contacts,
+html body:not(.fix2Light):not(.chat-mode) #lumzaHomeHeader,
+html body:not(.fix2Light):not(.chat-mode) #appNav{background:#0d151a!important}
+html body:not(.fix2Light):not(.chat-mode) #directorySearch{background-color:#202a30!important}
+html body:not(.fix2Light) #appNav button.active,
+html body:not(.fix2Light) #appNav button.active .fix2Icon{color:#25c568!important}
+html body:not(.fix2Light) #chatsView #refreshUsers{color:#25c568!important}
+/* Keep the real three-dot menu and every existing action. */
+html body #fix2Menu{direction:ltr!important;border-radius:15px!important;padding:7px!important}
+html body #fix2Menu>button{
+ direction:ltr!important;flex-direction:row!important;text-align:left!important;
+ min-height:48px!important;padding:10px 9px!important;gap:12px!important;
+ font-size:15px!important;font-weight:600!important;line-height:1.35!important;
+ border-radius:8px!important;border-bottom-width:1px!important;
+}
+html body #fix2Menu>button .f1144Label{font-weight:600!important;text-align:left!important}
+html body #fix2Menu>button .f1144Icon{width:21px;height:21px;flex-basis:21px;color:#8ecbb0}
+html body #fix2Menu>button .f1144Arrow{margin-left:auto;margin-right:0;width:14px;height:14px;flex-basis:14px}
+html body #fix2Menu>button .f1144Label small{font-weight:400!important;font-size:11px!important}
+html body #fix2Menu>button:active,html body #fix2Menu>button:focus-visible{box-shadow:none!important}
+html body:not(.fix2Light):has(#fix2Menu:not(.hidden)) #fix2Menu{background:#10191e!important;border-color:#34444b!important}
+/* Settings: use the existing controls and descriptions, do not invent sections. */
+html body #settingsView #fix2SettingsIndex{direction:ltr!important;text-align:left!important}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow{
+ position:relative;min-height:61px!important;text-align:left!important;
+ padding:11px 35px 11px 43px!important;border:0!important;
+ border-bottom:1px solid var(--line,#243239)!important;border-radius:0!important;
+ background:transparent!important;box-shadow:none!important;
+ font-size:16px!important;font-weight:600!important;line-height:1.35!important;
+}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow small{
+ display:block;font-size:12px!important;font-weight:400!important;
+ line-height:1.4!important;color:var(--muted)!important;margin-top:3px;
+}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow.v120SettingIcon::before{
+ content:"";position:absolute;left:10px;top:50%;transform:translateY(-50%);
+ width:21px;height:21px;background:currentColor;color:#6e9f8c;
+ -webkit-mask:var(--v120icon) center/contain no-repeat;mask:var(--v120icon) center/contain no-repeat;
+ pointer-events:none;
+}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow::after{
+ content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;
+ border-top:1.6px solid var(--muted);border-right:1.6px solid var(--muted);
+ transform:translateY(-50%) rotate(45deg);pointer-events:none;
+}
+html body #settingsView #fix2SettingsIndex .fix2Profile[role=button]{
+ direction:ltr!important;gap:8px!important;padding:16px 8px!important;
+ border-bottom:1px solid var(--line,#243239)!important;
+}
+html body #settingsView #fix2SettingsIndex .fix2Profile .fix2Avatar{
+ width:72px!important;height:72px!important;font-size:30px!important;
+}
+html body #settingsView #settingsIdentity{font-size:19px!important;font-weight:650!important;unicode-bidi:plaintext}
+html body #settingsView #f1027Rows button{min-height:60px;font-size:16px!important;font-weight:600!important}
+html body #settingsView #f1027Rows button small{font-size:13px!important;font-weight:400!important}
+html body #settingsView #f1027Rows{direction:ltr;text-align:left}
+html body #settingsView #f1027Switch{font-size:14px!important;font-weight:600!important}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow[data-v120premium]{
+ color:var(--gold,#e8bc50)!important
+}
+html body #settingsView #fix2SettingsIndex .fix2SettingRow[data-v120premium]::before{color:var(--gold,#e8bc50)}
+/* Keep account list direction consistent; never mutate saved account data. */
+dialog.v120AccountChooser{direction:ltr;text-align:left}
+dialog.v120AccountChooser h3{color:var(--accent,#25c568);font-size:19px}
+dialog.v120AccountChooser button{direction:ltr;text-align:left;border-radius:12px!important;min-height:44px;box-shadow:none!important}
+dialog.v120AccountChooser button small{font-weight:400}
+@media(prefers-reduced-motion:reduce){
+ html body #lumzaHomeHeader>#f1015Shop,html body #fix2Menu,html body #settingsView #fix2SettingsIndex{animation:none!important;transition:none!important}
+}
+</style>'''
+# Mark the account chooser in its own existing open function.
+rep("function open(){d.replaceChildren();const h=document.createElement('h3');h.textContent='Switch account';", "function open(){d.classList.add('v120AccountChooser');d.replaceChildren();const h=document.createElement('h3');h.textContent='Switch account';")
+# The existing search is a contact search, not an advertised AI feature.
+# Use a presentation-only placeholder and actual existing setting-row icons.
+script=r'''<script id="v120ProfessionalUIJS">
+(()=>{
+ const search=document.getElementById('directorySearch');
+ if(search)search.placeholder='Search';
+ const index=document.getElementById('fix2SettingsIndex');
+ if(!index)return;
+ const paths={
+  profile:'<circle cx="12" cy="8" r="3"/><path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2"/>',
+  account:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  privacy:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  chats:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2 1.5-5.5A8.5 8.5 0 1 1 21 11.5Z"/>',
+  notifications:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+  calls:'<path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4c0 2-2 2-3 2C9 20 4 15 3 6c0-2 0-3 2-3Z"/>',
+  devices:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 21h8m-4-5v5"/>',
+  premium:'<path d="m3 6 5 5 4-7 4 7 5-5-3 13H6Z"/>',
+  storage:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 1-1 2-1 3m0 3h.01"/>',
+  security:'<path d="M12 2 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6Z"/><path d="m8 12 3 3 5-6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>'
+ };
+ const decorate=()=>{
+  for(const row of index.querySelectorAll('.fix2SettingRow')){
+   if(row.classList.contains('v120SettingIcon'))continue;
+   const label=String(row.firstChild?.textContent||row.textContent||'').trim().toLowerCase();
+   const k=Object.keys(paths).find(x=>label.includes(x))||'settings';
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths[k]+'</svg>';
+   row.style.setProperty('--v120icon','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+   row.classList.add('v120SettingIcon');
+   if(k==='premium')row.dataset.v120premium='true';
+  }
+ };
+ decorate();
+ new MutationObserver(decorate).observe(index,{childList:true,subtree:true});
+})();
+</script>'''
+s+='\n'+style+'\n'+script+'\n'
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v120SettingIcon' in raw or 'v120AccountChooser' in raw:
+  subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.180"')==1
+g.write_text(t.replace('versionName = "1.2.180"','versionName = "1.2.181"'))
+print('V120 professional UI: scoped home/settings/menu styles, LTR and search label; existing functionality retained',flush=True)
