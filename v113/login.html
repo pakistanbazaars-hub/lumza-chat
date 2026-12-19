@@ -1,0 +1,43 @@
+<style id="v113LoginCSS">#f66old.v113SignIn .v113OldSignIn{display:none!important}#v113LoginForm[hidden],#v113LoginGmailWrap[hidden]{display:none!important}#v113LoginForm{display:block;margin:14px 0;text-align:left}#v113LoginForm input{width:100%;box-sizing:border-box;min-height:46px}#v113LoginForm label{display:block;margin:12px 0 5px;font-weight:650}#v113LoginForm input.v113Invalid{border:2px solid #f34c54!important;outline-color:#f34c54!important}#v113LoginForm .v113InvalidLabel{color:#f34c54!important}#v113LoginError{color:#ff6a72!important;font-size:13px;min-height:1em}#v113LoginForm .v113Pass{position:relative}#v113LoginForm .v113Pass input{padding-right:46px}#v113LoginEye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;min-height:35px;padding:0;background:transparent;color:#aab8c4;border:0}</style>
+<script id="v113Login">
+(()=>{
+const q=id=>document.getElementById(id),page=q('f66old');if(!page)return;
+const form=document.createElement('form');form.id='v113LoginForm';form.noValidate=true;form.hidden=true;
+form.innerHTML='<label for="v113LoginUsername">Username</label><input id="v113LoginUsername" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" placeholder="Enter username or assigned number"><div id="v113LoginGmailWrap"><label id="v113GmailLabel" for="v113LoginGmail">Official Gmail</label><input id="v113LoginGmail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="Enter your registered Gmail"></div><label for="v113LoginPassword">Password</label><div class="v113Pass"><input id="v113LoginPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button id="v113LoginEye" type="button" aria-label="Show password" aria-pressed="false">Show</button></div><button id="v113LoginSubmit" type="submit" class="btn primary">Sign In</button><div id="v113LoginError" role="alert" aria-live="polite"></div>';
+q('f69intro').after(form);
+for(const node of [q('f69country')?.closest('.field'),q('phone')?.closest('.field'),q('f72gmailField'),q('password')?.closest('.field'),q('authAction'),q('authStatus'),q('f83AgentLogin')])node?.classList.add('v113OldSignIn');
+const user=q('v113LoginUsername'),gmail=q('v113LoginGmail'),pw=q('v113LoginPassword'),wrap=q('v113LoginGmailWrap'),error=q('v113LoginError'),submit=q('v113LoginSubmit');
+const normalize=v=>v.trim().toLowerCase().replace(/@googlemail\.com$/,'@gmail.com').replace(/^([a-z0-9.]+)(?:\+[^@]+)?@gmail\.com$/,(m,l)=>l.replace(/\./g,'')+'@gmail.com');
+let seq=0,hint=null,timer=null,busy=false;
+function resetError(){error.textContent='';for(const n of [user,gmail,pw]){n.classList.remove('v113Invalid');n.removeAttribute('aria-invalid');}q('v113GmailLabel').classList.remove('v113InvalidLabel');}
+function fail(msg,field){resetError();error.textContent=msg;if(field){field.classList.add('v113Invalid');field.setAttribute('aria-invalid','true');if(field===gmail)q('v113GmailLabel').classList.add('v113InvalidLabel');field.focus();field.scrollIntoView({block:'center',behavior:'smooth'});}}
+function present(info){hint=info;const noGmail=info?.kind==='agent'||user.value.trim()==='7799';wrap.hidden=noGmail;gmail.disabled=noGmail;if(noGmail)gmail.value='';}
+async function lookup(value){if(value==='7799')return {kind:'admin'};const {data,error}=await sb.rpc('lumza_v113_login_hint',{p_username:value});if(error)throw error;return data||{kind:'gmail'};}
+user.addEventListener('input',()=>{resetError();hint=null;const value=user.value.trim(),request=++seq;clearTimeout(timer);present(null);if(value==='7799'){present({kind:'admin'});return;}if(!value)return;timer=setTimeout(async()=>{try{const d=await lookup(value);if(seq===request&&user.value.trim()===value&&!busy)present(d);}catch(_){}},350);});
+gmail.addEventListener('input',resetError);pw.addEventListener('input',resetError);
+q('v113LoginEye').onclick=()=>{const show=pw.type==='password';pw.type=show?'text':'password';const b=q('v113LoginEye');b.textContent=show?'Hide':'Show';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Hide password':'Show password');};
+form.onsubmit=async e=>{
+ e.preventDefault();if(busy||me?.id)return;resetError();const name=user.value.trim(),password=pw.value;if(!name){fail('Enter your username.',user);return;}
+ if(!password){fail('Enter your password.',pw);return;}
+ if(name==='7799'){pw.value='';if(!window.v109OpenAdmin?.(password))fail('Unable to open administration.');return;}
+ busy=true;submit.disabled=true;submit.textContent='Signing in…';user.readOnly=gmail.readOnly=pw.readOnly=true;
+ let authId=null;
+ try{
+  const d=await lookup(name);if(user.value.trim()!==name||authMode!=='login')return;present(d);
+  let loginEmail='';
+  if(d.kind==='agent'&&/^\d{1,15}$/.test(d.number))loginEmail='agent-'+d.number+'@agent.lumza.invalid';
+  else {loginEmail=normalize(gmail.value);if(!/^[a-z0-9]+@gmail\.com$/.test(loginEmail)){fail('Please enter your registered Official Gmail.',gmail);return;}}
+  const {data,error:err}=await sb.auth.signInWithPassword({email:loginEmail,password});
+  if(err||!data?.user)throw Error('Sign in failed. Check your username, Gmail (if registered) and password.');
+  authId=data.user.id;
+  const check=await sb.rpc('lumza_v113_verify_login_identifier',{p_username:name});
+  if(check.error||check.data!==true)throw Error('Username or assigned number does not match this account.');
+  if(authMode!=='login')throw Error('Sign in cancelled.');
+  if(d.kind==='agent')localStorage.setItem('lumza_last_login_phone_'+f16Slot,d.number);
+  pw.value='';await afterLogin(data.user);
+ }catch(e){if(authId&&me?.id!==authId)await sb.auth.signOut({scope:'local'}).catch(()=>{});fail(e.message||'Sign in failed.');}
+ finally{busy=false;submit.disabled=false;submit.textContent='Sign In';user.readOnly=gmail.readOnly=pw.readOnly=false;}
+};
+const old=setAuthMode;setAuthMode=function(mode){const r=old.apply(this,arguments);const login=mode==='login';page.classList.toggle('v113SignIn',login);form.hidden=!login;if(login){q('f69intro').textContent='Enter your account details.';present(hint);}else{pw.value='';resetError();}return r;};setAuthMode(authMode);
+})();
+</script>
