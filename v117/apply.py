@@ -432,3 +432,84 @@ t=g.read_text()
 assert t.count('versionName = "1.2.181"')==1
 g.write_text(t.replace('versionName = "1.2.181"','versionName = "1.2.182"'))
 print('V121: retry verified notification navigation across lifecycle and restore visible call page without automatic answer',flush=True)
+
+
+# V122: final scoped voice-player layout. Keep existing playback and message actions.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+assert 'function f1086VoicePlayer(' in s and 'bubble-action-trigger' in s
+style=r'''<style id="v122VoiceLayout">
+/* Outer wrapper stays invisible; only the player is a coloured capsule. */
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending),
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble.f1021-agent-message:not(.f1124VoicePending){
+ position:relative!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ box-sizing:border-box!important;width:min(310px,94%)!important;max-width:94%!important;min-width:0!important;
+ padding:0!important;margin-block:3px!important;gap:3px!important;background:transparent!important;
+ background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;
+ direction:ltr!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending):not(.mine){align-self:flex-start!important}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble.mine:not(.f1124VoicePending){align-self:flex-end!important}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)::before,
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)::after{display:none!important;content:none!important}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.f1086VoiceRow{
+ display:flex!important;align-items:center!important;flex-flow:row nowrap!important;gap:5px!important;
+ box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ min-height:44px!important;height:auto!important;margin:0!important;padding:4px 10px!important;
+ border:0!important;border-radius:999px!important;background:#26343b!important;background-image:none!important;
+ box-shadow:none!important;color:#fff!important;direction:ltr!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble.mine:not(.f1124VoicePending)>.f1086VoiceRow{
+ background:#194778!important;background-image:none!important;color:#fff!important;
+}
+/* The menu remains the original button and handler. Reserve space on every
+   player with a direct menu trigger, including verified agents. */
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending):has(>.bubble-action-trigger)>.f1086VoiceRow{
+ padding-right:42px!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.bubble-action-trigger{
+ position:absolute!important;left:auto!important;right:2px!important;top:0!important;bottom:auto!important;
+ transform:none!important;display:flex!important;align-items:center!important;justify-content:center!important;
+ width:38px!important;height:44px!important;min-width:38px!important;min-height:44px!important;
+ margin:0!important;padding:0!important;box-sizing:border-box!important;border:0!important;
+ border-radius:22px!important;background:transparent!important;color:white!important;
+ z-index:5!important;opacity:1!important;pointer-events:auto!important;touch-action:manipulation!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.f1086VoiceRow>button{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ flex:0 0 30px!important;width:30px!important;min-width:30px!important;min-height:30px!important;height:30px!important;
+ margin:0!important;padding:0!important;border:0!important;border-radius:50%!important;background:rgba(255,255,255,.12)!important;
+ color:white!important;box-shadow:none!important;font-size:0!important;touch-action:manipulation!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.f1086VoiceRow>button::after{
+ content:""!important;display:block!important;width:0!important;height:0!important;border-top:7px solid transparent!important;
+ border-bottom:7px solid transparent!important;border-left:10px solid white!important;margin-left:2px!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.f1086VoiceRow>button[aria-label="Pause voice message"]::after{
+ width:10px!important;height:14px!important;border:0!important;border-left:3px solid white!important;
+ border-right:3px solid white!important;box-sizing:border-box!important;margin-left:0!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>.f1086VoiceRow>input[type="range"]{
+ flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;height:26px!important;
+ padding:0!important;margin:0!important;accent-color:#d9efff!important;background:transparent!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending) .f1086VoiceTime{
+ flex:0 0 auto!important;position:static!important;font-size:11px!important;line-height:15px!important;
+ white-space:nowrap!important;font-variant-numeric:tabular-nums!important;margin:0!important;padding:0!important;color:#fff!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>small{
+ position:static!important;display:flex!important;flex-wrap:wrap!important;justify-content:flex-end!important;align-items:center!important;
+ gap:4px!important;max-width:100%!important;padding:0 5px!important;margin:0!important;background:transparent!important;
+ line-height:14px!important;font-size:10px!important;
+}
+html body #activeChatPanel #messages#messages .bubble.f1086VoiceBubble:not(.f1124VoicePending)>audio[hidden]{display:none!important}
+</style>'''
+assert 'v122VoiceLayout' not in s
+# App archive contains subsequent style blocks after the closing body; append
+# last to override older appearance rules, as in the preceding UI patch.
+s+='\n'+style+'\n'
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.182"')==1
+g.write_text(t.replace('versionName = "1.2.182"','versionName = "1.2.183"'))
+print('V122: capsule voice players, fixed menu spacing, existing playback and delete handlers preserved',flush=True)
