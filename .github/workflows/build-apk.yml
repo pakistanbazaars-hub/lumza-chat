@@ -26,6 +26,7 @@ on:
       - 'v113/**'
       - 'v114/**'
       - 'v115/**'
+      - 'v116/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
@@ -102,6 +103,7 @@ jobs:
           python3 v113/apply.py
           python3 v114/apply.py
           python3 v115/apply.py
+          python3 v116/apply.py
           sed -i -E 's/(minSdk[[:space:]]*=[[:space:]]*)23/\124/g; s/(minSdkVersion[[:space:]]+)23/\124/g' "$APP_BUILD_FILE"
 
           # Each new workflow run has a strictly increasing Android versionCode.
@@ -205,6 +207,6 @@ jobs:
       - name: Upload verified update APK
         uses: actions/upload-artifact@v4
         with:
-          name: LUMZA-V115-Release-APK
+          name: LUMZA-V116-Release-APK
           path: apk-output/LUMZA-Update.apk
           if-no-files-found: error
