@@ -126,11 +126,11 @@ jobs:
           LUMZA_KS_PASS: ${{ secrets.LUMZA_KEYSTORE_PASSWORD }}
           LUMZA_KEY_ALIAS: ${{ secrets.LUMZA_KEY_ALIAS }}
           LUMZA_KEY_PASS: ${{ secrets.LUMZA_KEY_PASSWORD }}
-          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 || 'ed1b4723c72ed129166bb4cd9891f04e92445c3b02e3e0f8a1441d2b7658b45b' }}
+          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$LUMZA_KS_B64" || -z "$LUMZA_KS_PASS" || -z "$LUMZA_KEY_ALIAS" ]]; then
+          if [[ -z "$LUMZA_KS_B64" || -z "$LUMZA_KS_PASS" || -z "$LUMZA_KEY_ALIAS" || -z "$EXPECTED_SIGNER" ]]; then
             echo "::error::Permanent LUMZA signing credentials are missing. No incompatible APK will be published."
             exit 1
           fi
@@ -158,7 +158,7 @@ jobs:
           LUMZA_KS_PASS: ${{ secrets.LUMZA_KEYSTORE_PASSWORD }}
           LUMZA_KEY_ALIAS: ${{ secrets.LUMZA_KEY_ALIAS }}
           LUMZA_KEY_PASS: ${{ secrets.LUMZA_KEY_PASSWORD || secrets.LUMZA_KEYSTORE_PASSWORD }}
-          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 || 'ed1b4723c72ed129166bb4cd9891f04e92445c3b02e3e0f8a1441d2b7658b45b' }}
+          EXPECTED_SIGNER: ${{ vars.LUMZA_SIGNER_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
