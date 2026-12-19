@@ -727,3 +727,71 @@ t=g.read_text()
 assert t.count('versionName = "1.2.184"')==1
 g.write_text(t.replace('versionName = "1.2.184"','versionName = "1.2.185"'))
 print('V124: system telephone hold, authenticated peer notification, preserve mute/camera state and resume existing call',flush=True)
+
+
+# V125 / 1.2.186: disable accidental page zoom, unify direct/group hold handling.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+old='<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+new='<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">'
+assert s.count(old)==1
+s=s.replace(old,new,1)
+anchor='function renderDirectory(rows){'
+assert s.count(anchor)==1
+s=s.replace(anchor,r"""
+// Single gesture state, independent of row redraws. No native contextmenu shortcut.
+let v125Press=null,v125SuppressUntil=0;
+function v125Stop(){if(v125Press){clearTimeout(v125Press.timer);v125Press=null;}}
+document.addEventListener('pointerdown',e=>{
+ if(v125Press&&e.pointerId!==v125Press.id){v125Stop();return;}
+ if(e.isPrimary)v125SuppressUntil=0;
+},true);
+document.addEventListener('pointermove',e=>{
+ const p=v125Press;if(p&&e.pointerId===p.id&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)v125Stop();
+}, {capture:true,passive:true});
+document.addEventListener('pointerup',e=>{
+ if(v125Press?.id===e.pointerId)v125Stop();
+ if(v125SuppressUntil>performance.now())v125SuppressUntil=performance.now()+750;
+},true);
+document.addEventListener('pointercancel',v125Stop,true);
+document.addEventListener('scroll',v125Stop,{capture:true,passive:true});
+window.addEventListener('blur',v125Stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)v125Stop();});
+document.addEventListener('click',e=>{
+ if(v125SuppressUntil>performance.now()&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();v125SuppressUntil=0;}
+},true);
+function v125BindChatHold(row,onHold,onStart){
+ row.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();};
+ row.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  onStart();v125Stop();
+  if(f44HoldIsSelection())return;
+  const p={id:e.pointerId,x:e.clientX,y:e.clientY,owner:me?.id,row,timer:null};
+  v125Press=p;
+  p.timer=setTimeout(()=>{
+   if(v125Press!==p||!row.isConnected||!p.owner||me?.id!==p.owner||chatHistoryOpen){v125Stop();return;}
+   v125Stop();v125SuppressUntil=performance.now()+1200;
+   onHold({type:'longpress',preventDefault(){},stopPropagation(){},clientX:p.x,clientY:p.y});
+  },600);
+ },{passive:true});
+ row.addEventListener('pointerleave',e=>{if(v125Press?.row===row&&v125Press.id===e.pointerId)v125Stop();});
+}
+function f44HoldIsSelection(){return f44Selected.size>0;}
+"""+anchor,1)
+a=s.index('el.oncontextmenu=ev=>{ev.preventDefault();ev.stopPropagation();if(chatHoldFired)')
+b=s.index('el.onclick=async(ev)=>{if(chatHoldFired)',a)
+s=s[:a]+"""let chatHoldFired=false;v125BindChatHold(el,ev=>{chatHoldFired=true;showChatActions(u,el,ev);},()=>{chatHoldFired=false;if(f46HoldKey===el.dataset.f44Key)f46HoldUntil=0;});"""+s[b:]
+a=s.index('row.oncontextmenu=ev=>{ev.preventDefault();ev.stopPropagation();if(row.dataset.longPressed')
+b=s.index('section.append(row);',a)
+s=s[:a]+"""v125BindChatHold(row,ev=>{row.dataset.longPressed='1';showGroupChatActions(g,row,ev);},()=>{row.dataset.longPressed='0';if(f46HoldKey===row.dataset.f44Key)f46HoldUntil=0;});"""+s[b:]
+s+='\n<style id="v125-chat-touch">#userList .contact{touch-action:pan-y!important;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#userList .contact *{-webkit-touch-callout:none}#messageImageViewer img{touch-action:none!important}</style>\n'
+# The photo viewer already implements its own pinch and double-tap scaling.
+assert 'f1103-photo-zoom-js' in s
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v125BindChatHold' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+g=Path('app/build.gradle.kts')
+t=g.read_text()
+assert t.count('versionName = "1.2.185"')==1
+g.write_text(t.replace('versionName = "1.2.185"','versionName = "1.2.186"'))
+print('V125: fixed app viewport and 600ms contact hold; preserved photo zoom',flush=True)
