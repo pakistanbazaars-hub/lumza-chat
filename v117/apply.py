@@ -3325,8 +3325,6 @@ print('V156: exact 1.2.209 base with bounded login and call checks, automatic vi
 # Retain normal send pipeline, privacy checks, local cache rules and signing.
 p=Path('app/src/main/assets/index.html')
 s=p.read_text()
-rep("bar.append(v93Destructive('Delete',confirmDelete));v93Schedule();",
-    """const forward=button('Forward ➜',()=>{if(busy||pickScope!==scope())return;const rows=[...picks.keys()].map(id=>q('messages').querySelector('[data-msg="'+id+'"]')?.v34Row);if(window.v157Forward?.(rows))clear();});forward.setAttribute('aria-label','Forward selected messages');bar.append(forward,v93Destructive('Delete',confirmDelete));v93Schedule();""")
 # A forwarded text must never be interpreted as a message unlock code.
 rep("if(ctx&&state==='enabled'&&!opened){\n  if(busy)return false;",
     """if(ctx&&state==='enabled'&&!opened){
@@ -3542,3 +3540,259 @@ t=g.read_text()
 assert t.count('versionName = "1.2.217"')==1
 g.write_text(t.replace('versionName = "1.2.217"','versionName = "1.2.218"'))
 print('V157: full-page multi-recipient share and forwarding; existing send pipeline and private media rules retained',flush=True)
+
+
+
+# V158: replace the old message-selection toolbar, not the messaging
+# transport. Match the approved mirrored (physical LEFT) icon layout.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+a=s.index(' function draw(){if(!picks.size){clear();return}if(!bar){')
+b=s.index('\n window.f1072Select=',a)
+old=s[a:b]
+assert "picks.size+' selected'" in old and "button('Reply'" in old
+new=r"""
+ let v158Menu=null,v158Work=false;
+ const v158Icons={
+ back:'<path d="m10 4 8 8-8 8M18 12H3"/>',
+ reply:'<path d="M10 8 3 14l7 6v-4h5a5 5 0 0 1 5 5v-3a8 8 0 0 0-8-8h-2z" transform="translate(0 -4)"/>',
+ star:'<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+ trash:'<path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
+ forward:'<path d="M3 20v-4a7 7 0 0 1 7-7h4V5l6 6-6 6v-4h-4a3 3 0 0 0-3 3v4M19 5l6 6-6 6" transform="translate(-1 0)"/>',
+ menu:'<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>'
+ };
+ const v158Rows=()=>[...picks.keys()].map(id=>v34Find(id)?.v34Row);
+ const v158Current=()=>!!picks.size&&pickScope===scope()&&chatHistoryOpen&&!busy&&!v158Work;
+ function v158HideMenu(){v158Menu?.remove();v158Menu=null;bar?.querySelector('[data-action=menu]')?.setAttribute('aria-expanded','false');}
+ function v158Icon(name,label,fn,disabled=false){
+  const b=button('',fn);b.className='v158Icon';b.dataset.action=name;b.title=label;b.setAttribute('aria-label',label);b.disabled=disabled;
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+v158Icons[name]+'</svg>';
+  return b;
+ }
+ function v158Info(m){
+  if(!v158Current()||!v34Available(m))return;
+  const owner=me.id,cid=activeConversation,d=document.createElement('dialog');d.className='f1072dialog v158Info';const title=document.createElement('h3');title.textContent='Message info';const sent=document.createElement('p');sent.textContent='Sent: '+new Date(m.created_at).toLocaleString();const result=document.createElement('p');result.textContent='Checking delivery and read receipts…';d.append(title,sent,result,button('Close',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+  void(async()=>{try{
+   let query=sb.from('lumza_message_receipts_v1101').select('delivered_at,read_at').eq('message_id',m.id);
+   if(m.sender_id!==owner)query=query.eq('recipient_id',owner);
+   const {data,error}=await v19Deadline(query.abortSignal(AbortSignal.timeout(6500)),7500,'Receipt check timed out');
+   if(!d.open||me?.id!==owner||activeConversation!==cid){if(d.open)d.close();return;}
+   if(error)throw error;const rows=data||[];
+   const delivered=rows.map(r=>r.delivered_at).filter(Boolean),read=rows.map(r=>r.read_at).filter(Boolean);
+   result.replaceChildren();
+   for(const [label,values] of [['Delivered',delivered],['Read',read]]){
+    const p=document.createElement('p');
+    p.textContent=label+': '+(values.length?(activeUser?.group?values.length+' receipt(s)':new Date(values.sort()[0]).toLocaleString()):'Not confirmed');
+    result.append(p);
+   }
+  }catch(_){if(d.open)result.textContent='Receipt information unavailable. Try again.';}})();
+ }
+ function v158Security(){
+  v158HideMenu();
+  const d=document.createElement('dialog');d.className='f1072dialog v158Info';
+  const h=document.createElement('h3');h.textContent='Verify security code';const p=document.createElement('p');p.textContent='LUMZA does not currently implement verified end-to-end encryption or a peer identity security code. A security code cannot be verified.';
+  d.append(h,p,button('Close',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ }
+ function v158Star(){
+  if(!v158Current())return;
+  const rows=v158Rows().filter(m=>v34Available(m)),owner=me.id,cid=activeConversation;
+  if(rows.length!==picks.size){f1013Toast('Some selected messages are unavailable.');return;}
+  const stars=new Set(f1013State(owner,cid).stars||[]),all=rows.every(m=>stars.has(String(m.id)));
+  for(const m of rows){const el=v34Find(m.id);if(el&&stars.has(String(m.id))===all)f1013Star(m,el);}
+  clear();f1013Toast(all?'Messages unstarred':'Messages starred');
+ }
+ async function v158Pin(){
+  if(!v158Current())return;const rows=v158Rows(),owner=me.id,cid=activeConversation;
+  if(rows.length!==1||!v34Available(rows[0]))return;
+  const m=rows[0];v158HideMenu();await v45TogglePin(m);if(me?.id===owner&&activeConversation===cid)clear();
+ }
+ function v158OpenMenu(){
+  if(v158Menu){v158HideMenu();return;}
+  if(!v158Current())return;
+  const rows=v158Rows(),single=rows.length===1&&v34Available(rows[0]),valid=rows.every(m=>v34Available(m));
+  v158Menu=document.createElement('div');v158Menu.className='v158Menu';v158Menu.setAttribute('role','menu');v158Menu.dir='ltr';
+  const option=(label,fn,enabled=true)=>{const b=button(label,()=>{if(!v158Current())return;v158HideMenu();fn();});b.setAttribute('role','menuitem');b.disabled=!enabled;v158Menu.append(b);};
+  option('Verify security code',v158Security);
+  option('Info',()=>v158Info(rows[0]),single);
+  option('Share',()=>{if(window.v158Share?.(rows))clear();},valid);
+  option(single&&v45IsPinned(rows[0].id)?'Unpin':'Pin',()=>void v158Pin(),single);
+  bar.append(v158Menu);bar.querySelector('[data-action=menu]')?.setAttribute('aria-expanded','true');
+ }
+ document.addEventListener('pointerdown',e=>{if(v158Menu&&!v158Menu.contains(e.target)&&!e.target.closest('[data-action=menu]'))v158HideMenu();},true);
+ function draw(){
+  if(!picks.size){clear();return;}
+  if(!bar){bar=document.createElement('div');bar.id='v158Selection';bar.className='v158Selection';bar.dir='ltr';v93Panel.prepend(bar);v93Panel.classList.add('v158Selecting');}
+  v158HideMenu();bar.replaceChildren();
+  const rows=v158Rows(),single=rows.length===1&&v34Available(rows[0]),valid=rows.every(m=>v34Available(m));
+  const actions=document.createElement('div');actions.className='v158Actions';
+  const more=v158Icon('menu','More options',v158OpenMenu);more.setAttribute('aria-expanded','false');actions.append(more);
+  actions.append(v158Icon('forward','Forward',()=>{if(v158Current()&&window.v157Forward?.(v158Rows()))clear();},!valid));
+  actions.append(v158Icon('trash','Delete',confirmDelete));
+  const starred=valid&&rows.every(m=>(f1013State(me.id,activeConversation).stars||[]).includes(String(m.id)));
+  const star=v158Icon('star',starred?'Unstar':'Star',v158Star,!valid);if(starred)star.classList.add('v158StarOn');actions.append(star);
+  if(single)actions.append(v158Icon('reply','Reply',()=>{if(!v158Current())return;const m=rows[0];clear();v34SetReply(m);}));
+  const spacer=document.createElement('span');spacer.className='v158Spacer';const n=document.createElement('strong');n.className='v158Count';n.textContent=String(picks.size);
+  bar.append(actions,spacer,n,v158Icon('back','Cancel selection',clear));v93Schedule();
+ }
+"""
+s=s[:a]+new+s[b:]
+rep("function clear(){picks.clear();bar?.remove();bar=null;","function clear(){v158HideMenu();v93Panel.classList.remove('v158Selecting');picks.clear();bar?.remove();bar=null;")
+rep("const tick=document.createElement('span');tick.className='v93SelectTick '+(el.classList.contains('mine')?'v93Left':'v93Right');tick.textContent='✓';strip.append(tick);rows.append(strip);","rows.append(strip);")
+rep("if(picks.size){clear();return true}if(v||starting)","if(picks.size){if(v158Menu){v158HideMenu();return true;}clear();return true}if(v||starting)")
+# Delete the obsolete toolbar CSS and old red tick styling. The swipe and
+# link guards reference the new selection bar, rather than a dead class.
+s,n=re.subn(r'\.f1072select\{[^{}]*\}\.f1072select button\{[^{}]*\}', '',s)
+assert n==1
+s=s.replace(',.f1072select button','').replace('.f1072select button.v93Destructive,','')
+s,n=re.subn(r'#activeChatPanel \.v93SelectTick(?:\.v93(?:Left|Right))?\{[^{}]*\}', '',s)
+assert n==3
+s=s.replace('f1072select','v158Selection')
+# Remove the old 20-message/10-contact restriction for in-app forwarding;
+# retain per-file limits, sequential sends and the existing privacy gates.
+rep("if(j.chosen.has(t.key))j.chosen.delete(t.key);else if(j.chosen.size<10)j.chosen.set(t.key,t);else{toast('Select up to 10 chats.');return;}","if(j.chosen.has(t.key))j.chosen.delete(t.key);else j.chosen.set(t.key,t);")
+rep("if(!Array.isArray(rows)||!rows.length||rows.length>20){toast('Select up to 20 messages.');return false;}","if(!Array.isArray(rows)||!rows.length)return false;")
+# The source check deliberately does not loosen protected/disappearing
+# message restrictions. An explicit external Share grants URI access only
+# to the app chosen by the user, never makes a storage object public.
+anchor=" window.v157Forward=rows=>{"
+share=r"""
+ let v158Exporting=false;
+ function v158StageFile(owner,file,live){
+  const key='v158-'+crypto.randomUUID(),name=file.name,bridge=window.LUMZAAndroid;
+  let token='',finished=false;
+  return (async()=>{
+   try{
+    if(!live())throw Error('Chat changed.');
+    token=bridge.v128DocBegin(owner,key,name,file.size,false);
+    if(!token)throw Error('Could not prepare shared attachment.');
+    for(let off=0;off<file.size;off+=192*1024){
+     if(!live())throw Error('Chat changed.');
+     const bytes=new Uint8Array(await file.slice(off,off+192*1024).arrayBuffer());
+     let raw='';for(let k=0;k<bytes.length;k+=8192)raw+=String.fromCharCode(...bytes.subarray(k,k+8192));
+     if(!live()||!bridge.v128DocAppend(owner,token,btoa(raw)))throw Error('Could not prepare shared attachment.');
+     await new Promise(r=>setTimeout(r,0));
+    }
+    if(!live()||!bridge.v128DocFinish(owner,token))throw Error('Could not finish shared attachment.');
+    finished=true;return {key,name,type:file.type||'application/octet-stream'};
+   }finally{if(token&&!finished)try{bridge.v128DocAbort(owner,token);}catch(_){}}
+  })();
+ }
+ window.v158Share=rows=>{
+  if(job||v158Exporting||!me?.id||!activeConversation||!Array.isArray(rows)||!rows.length||activeCall||document.hidden)return false;
+  const j={owner:me.id,source:activeConversation,items:[],files:new Map()};
+  if(!rows.every(m=>sourceAllowed(j,m))||(!activeUser?.group&&!window.v132CodeKnownOff?.(j.source,j.owner))){toast('Protected, disappearing or deleted messages cannot be shared.');return false;}
+  if(!bridge?.v158ShareFiles){toast('Android sharing requires the updated app.');return false;}
+  j.items=rows.slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))).map(m=>({key:m.id,row:{...m},text:m.body||''}));
+  const live=()=>scope(j)&&activeConversation===j.source&&!document.hidden&&j.items.every(i=>{const m=v34Find(i.row.id)?.v34Row;return sourceAllowed(j,m)&&m.media_url===i.row.media_url&&m.body===i.row.body;})&&(activeUser?.group||window.v132CodeKnownOff?.(j.source,j.owner));
+  job=j;working=true;v158Exporting=true;
+  void(async()=>{
+   const staged=[];let handed=false,total=0;
+   try{
+    toast('Preparing '+j.items.length+' selected item(s)…');
+    for(const item of j.items){
+     if(!live())throw Error('Chat changed or message unavailable.');
+     const file=await prepare(j,item);
+     if(file){total+=file.size;if(total>250*1024*1024)throw Error('Share up to 250 MB at once.');staged.push(await v158StageFile(j.owner,file,live));}
+    }
+    if(!live())throw Error('Chat changed or message unavailable.');
+    const text=j.items.map(i=>i.text).filter(t=>t&&t.trim()).join('\n\n');
+    if(!staged.length&&!text)throw Error('No shareable content.');
+    if(!bridge.v158ShareFiles(j.owner,JSON.stringify(staged),text))throw Error('Could not open Android share menu.');
+    handed=true;
+   }catch(e){toast(e.message||'Share unavailable.');}
+   finally{
+    if(!handed&&staged.length)try{bridge.v158DiscardShare(j.owner,JSON.stringify(staged));}catch(_){}
+    j.files.clear();if(job===j)job=null;working=false;v158Exporting=false;
+   }
+  })();
+  return true;
+ };
+"""
+rep(anchor,share+anchor)
+# Avoid a stale previous forward/selection toolbar or parallel export.
+# Retain the existing full-screen contact picker and its validated send path.
+style=r"""
+<style id="v158SelectionStyle">
+#activeChatPanel.v158Selecting>.chathead,#activeChatPanel.v158Selecting>#v36PremiumStrip{display:none!important}
+#activeChatPanel>#v158Selection{display:flex!important;direction:ltr!important;flex-direction:row!important;align-items:center;justify-content:flex-start;position:relative;z-index:35;flex:0 0 56px;min-height:56px;max-height:56px;background:#161b20;color:#f5f7f8;padding:0 5px;box-sizing:border-box;gap:2px;overflow:visible}
+#v158Selection .v158Actions{display:flex;align-items:center;flex:0 0 auto;gap:0;direction:ltr}
+#v158Selection .v158Icon{background:transparent!important;border:0!important;box-shadow:none!important;color:#f5f7f8!important;padding:0!important;min-width:0!important;width:clamp(33px,10.9vw,48px);height:48px;min-height:48px;display:grid!important;place-items:center;border-radius:0!important}
+#v158Selection .v158Icon svg{width:23px;height:23px;display:block}
+#v158Selection .v158Icon:disabled{opacity:.35}
+#v158Selection .v158StarOn svg{fill:currentColor}
+#v158Selection .v158Spacer{flex:1;min-width:0}
+#v158Selection .v158Count{font-size:21px;font-weight:400;min-width:25px;text-align:center;font-variant-numeric:tabular-nums}
+#v158Selection .v158Menu{position:absolute;left:4px;right:auto;top:100%;width:min(59vw,260px);min-width:min(200px,calc(100vw - 8px));box-sizing:border-box;background:#161b20;color:#f5f7f8;border:0;border-radius:0 0 8px 8px;box-shadow:0 5px 12px #0006;padding:5px 0;z-index:100;direction:ltr!important}
+#v158Selection .v158Menu button{width:100%;display:block;min-height:54px;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;font-size:16px!important;font-weight:400!important;text-align:left!important;padding:12px 16px!important;white-space:normal}
+#v158Selection .v158Menu button:disabled{opacity:.35}
+#activeChatPanel .v93SelectedRow{background:rgba(32,201,107,.25)!important}
+.v158Info p{overflow-wrap:anywhere}
+</style>
+"""
+s+=style
+assert "Forward ➜" not in s and 'v93SelectTick' not in s and 'f1072select' not in s
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v158Icon' in raw or 'v158StageFile' in raw or 'v158Selection' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+# Native Android share uses existing authenticated, chunked temporary-file
+# staging and existing FileProvider. No public storage or raw filesystem URLs.
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep("if(!v128Allowed(owner)||size<=0||size>50L*1024*1024)return \"\"",
+    "if(!v128Allowed(owner)||size<=0||size>(if(key.startsWith(\"v158-\"))100L else 50L)*1024*1024)return \"\"")
+native=r"""
+    @JavascriptInterface fun v158DiscardShare(owner:String,raw:String) {
+        if(!v128Allowed(owner)||raw.length>300000)return
+        runCatching{
+            val list=org.json.JSONArray(raw)
+            for(i in 0 until list.length()){
+                val item=list.getJSONObject(i);val key=item.getString("key")
+                if(key.matches(Regex("v158-[0-9a-fA-F-]{36}")))v128File(owner,key,item.getString("name"))?.delete()
+            }
+        }
+    }
+    @JavascriptInterface fun v158ShareFiles(owner:String,raw:String,text:String):Boolean {
+        if(!v128Allowed(owner)||raw.length>300000||text.length>150000)return false
+        return runCatching{
+            val list=org.json.JSONArray(raw)
+            val uris=java.util.ArrayList<android.net.Uri>()
+            val types=mutableListOf<String>()
+            var total=0L
+            for(i in 0 until list.length()){
+                val item=list.getJSONObject(i);val key=item.getString("key")
+                if(!key.matches(Regex("v158-[0-9a-fA-F-]{36}")))return false
+                val file=v128File(owner,key,item.getString("name"))?:return false
+                if(!file.isFile||file.length()<=0||file.length()>100L*1024*1024)return false
+                total+=file.length();if(total>250L*1024*1024)return false
+                val uri=androidx.core.content.FileProvider.getUriForFile(activity,activity.packageName+".capture",file)
+                uris.add(uri)
+                val supplied=item.optString("type","application/octet-stream")
+                val mime=if(file.extension.equals("apk",true))"application/vnd.android.package-archive" else if(supplied.matches(Regex("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+")))supplied else "application/octet-stream"
+                types.add(mime)
+            }
+            if(uris.isEmpty()&&text.isBlank())return false
+            val intent=Intent(if(uris.size>1)Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
+            intent.type=if(uris.isEmpty())"text/plain" else if(types.distinct().size==1)types.first() else if(types.map{it.substringBefore('/')}.distinct().size==1)types.first().substringBefore('/')+"/*" else "*/*"
+            if(text.isNotBlank())intent.putExtra(Intent.EXTRA_TEXT,text)
+            if(uris.size==1)intent.putExtra(Intent.EXTRA_STREAM,uris[0]) else if(uris.size>1)intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris)
+            if(uris.isNotEmpty()){
+                val clip=android.content.ClipData.newRawUri("LUMZA attachment",uris[0])
+                for(i in 1 until uris.size)clip.addItem(android.content.ClipData.Item(uris[i]))
+                intent.clipData=clip;intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.runOnUiThread{
+                if(!v128Allowed(owner)||activity.isFinishing||activity.isDestroyed)return@runOnUiThread
+                runCatching{activity.startActivity(Intent.createChooser(intent,"Share"))}.onFailure{android.widget.Toast.makeText(activity,"No sharing app available",android.widget.Toast.LENGTH_LONG).show()}
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+"""
+anchor='    @JavascriptInterface fun v130DocReady(owner:String,key:String,name:String):Boolean {'
+rep(anchor,native+anchor)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.218"')==1
+g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.219"'))
+print('V158: approved physical-left icon toolbar, original toolbar deleted; functional share, forward, star, info and pin',flush=True)
