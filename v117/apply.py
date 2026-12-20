@@ -1471,15 +1471,15 @@ p=Path('app/src/main/assets/index.html')
 s=p.read_text()
 rep("window.f1118SystemPip=(on)=>{mode=!!on;document.body.classList.toggle('f1118SystemPip',mode);sync();return mode&&ready();};","""window.f1118SystemPip=(on)=>{
  const wasPip=mode;mode=!!on;document.body.classList.toggle('f1118SystemPip',mode);sync();
- if(!mode&&(wasPip||f1077Minimized))window.v136RequestCallRestore?.();
+ if(!mode&&wasPip)window.v136RequestCallRestore?.();
  return mode&&ready();
  };""")
 v136_js=r"""
 (()=>{
- let returnCallId='',pendingRestoreId='',pendingOwner='';
+ let returnCallId='',pendingRestoreId='',pendingOwner='',pendingUntil=0;
  function restore(){
   if(!pendingRestoreId)return;
-  if(!activeCall||activeCall.id!==pendingRestoreId||me?.id!==pendingOwner){pendingRestoreId='';return;}
+  if(Date.now()>pendingUntil||!activeCall||activeCall.id!==pendingRestoreId||me?.id!==pendingOwner){pendingRestoreId='';return;}
   const bridge=window.LUMZAAndroid;
   if(document.hidden||document.body.classList.contains('f1118SystemPip')||
      window.v46Hidden?.()||(bridge?.isBiometricLockEnabled?.()&&!bridge?.isBiometricUnlocked?.()))return;
@@ -1489,8 +1489,8 @@ v136_js=r"""
   $('callOverlay').classList.remove('hidden');
  }
  window.v136RequestCallRestore=()=>{
-  if(!me?.id||!activeCall||activeCall.callType!=='video'||!f1055Connected||!f1077Minimized)return;
-  pendingRestoreId=activeCall.id;pendingOwner=me.id;restore();
+  if(!me?.id||!activeCall||activeCall.callType!=='video')return;
+  pendingRestoreId=activeCall.id;pendingOwner=me.id;pendingUntil=Date.now()+8000;restore();
  };
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){returnCallId=activeCall?.callType==='video'?activeCall.id:'';return;}
@@ -1518,7 +1518,10 @@ v136_js=r"""
    video.classList.toggle('v136FrontPreview',front&&own);
   }
  }
- cameraPreview();setInterval(cameraPreview,200);
+ cameraPreview();
+ document.addEventListener('loadedmetadata',e=>{if(e.target?.tagName==='VIDEO')cameraPreview();},true);
+ document.addEventListener('playing',e=>{if(e.target?.tagName==='VIDEO')cameraPreview();},true);
+ setInterval(cameraPreview,200);
 })();
 """
 # Individual scale does not change the existing drag/placement transform.
@@ -1530,3 +1533,21 @@ t=g.read_text()
 assert t.count('versionName = "1.2.196"')==1
 g.write_text(t.replace('versionName = "1.2.196"','versionName = "1.2.197"'))
 print('V136: restore full video call on Android return and mirror only own front-camera preview',flush=True)
+
+
+# V137: restore a live call from Android's actual resume lifecycle, including
+# an app return that does not emit a WebView visibility or PiP transition.
+# Do not override the intentional in-app Chat/minimize action.
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep("""        f1118PipShown=false;f1118SetUi(false)
+        F1099MessageVisibility.foreground=true""","""        f1118PipShown=false;f1118SetUi(false)
+        F1099MessageVisibility.foreground=true
+        if (::web.isInitialized && f1092TrustedPage) {
+            web.evaluateJavascript("window.v136RequestCallRestore?.();", null)
+        }""")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.197"')==1
+g.write_text(t.replace('versionName = "1.2.197"','versionName = "1.2.198"'))
+print('V137: Android foreground resumes live video call; prompt local front preview orientation on both peers; retain direct notification routing and permanent signing',flush=True)
