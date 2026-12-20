@@ -3544,7 +3544,8 @@ print('V157: full-page multi-recipient share and forwarding; existing send pipel
 
 
 # V158: replace the old message-selection toolbar, not the messaging
-# transport. Match the approved mirrored (physical LEFT) icon layout.
+# transport. Match the latest approved WhatsApp screenshot: physical left Back,
+# count, then right-side action icons and contextual overflow menu.
 p=Path('app/src/main/assets/index.html')
 s=p.read_text()
 a=s.index(' function draw(){if(!picks.size){clear();return}if(!bar){')
@@ -3554,11 +3555,11 @@ assert "picks.size+' selected'" in old and "button('Reply'" in old
 new=r"""
  let v158Menu=null,v158Work=false;
  const v158Icons={
- back:'<path d="m10 4 8 8-8 8M18 12H3"/>',
- reply:'<path d="M10 8 3 14l7 6v-4h5a5 5 0 0 1 5 5v-3a8 8 0 0 0-8-8h-2z" transform="translate(0 -4)"/>',
+ back:'<path d="m11 4-8 8 8 8M3 12h18"/>',
+ reply:'<path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/>',
  star:'<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
  trash:'<path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
- forward:'<path d="M3 20v-4a7 7 0 0 1 7-7h4V5l6 6-6 6v-4h-4a3 3 0 0 0-3 3v4M19 5l6 6-6 6" transform="translate(-1 0)"/>',
+ forward:'<path d="M2 20v-3a7 7 0 0 1 7-7h6m-6-5 6 5-6 5m8-10 5 5-5 5"/>',
  menu:'<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>'
  };
  const v158Rows=()=>[...picks.keys()].map(id=>v34Find(id)?.v34Row);
@@ -3587,12 +3588,6 @@ new=r"""
    }
   }catch(_){if(d.open)result.textContent='Receipt information unavailable. Try again.';}})();
  }
- function v158Security(){
-  v158HideMenu();
-  const d=document.createElement('dialog');d.className='f1072dialog v158Info';
-  const h=document.createElement('h3');h.textContent='Verify security code';const p=document.createElement('p');p.textContent='LUMZA does not currently implement verified end-to-end encryption or a peer identity security code. A security code cannot be verified.';
-  d.append(h,p,button('Close',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
- }
  function v158Star(){
   if(!v158Current())return;
   const rows=v158Rows().filter(m=>v34Available(m)),owner=me.id,cid=activeConversation;
@@ -3612,27 +3607,26 @@ new=r"""
   const rows=v158Rows(),single=rows.length===1&&v34Available(rows[0]),valid=rows.every(m=>v34Available(m));
   v158Menu=document.createElement('div');v158Menu.className='v158Menu';v158Menu.setAttribute('role','menu');v158Menu.dir='ltr';
   const option=(label,fn,enabled=true)=>{const b=button(label,()=>{if(!v158Current())return;v158HideMenu();fn();});b.setAttribute('role','menuitem');b.disabled=!enabled;v158Menu.append(b);};
-  option('Verify security code',v158Security);
-  option('Info',()=>v158Info(rows[0]),single);
-  option('Share',()=>{if(window.v158Share?.(rows))clear();},valid);
-  option(single&&v45IsPinned(rows[0].id)?'Unpin':'Pin',()=>void v158Pin(),single);
+  if(single&&rows[0].sender_id===me.id)option('Info',()=>v158Info(rows[0]));
+  if(valid)option('Share',()=>{if(window.v158Share?.(rows))clear();});
+  if(single)option(v45IsPinned(rows[0].id)?'Unpin':'Pin',()=>void v158Pin());
   bar.append(v158Menu);bar.querySelector('[data-action=menu]')?.setAttribute('aria-expanded','true');
  }
  document.addEventListener('pointerdown',e=>{if(v158Menu&&!v158Menu.contains(e.target)&&!e.target.closest('[data-action=menu]'))v158HideMenu();},true);
  function draw(){
   if(!picks.size){clear();return;}
-  if(!bar){bar=document.createElement('div');bar.id='v158Selection';bar.className='v158Selection';bar.dir='ltr';v93Panel.prepend(bar);v93Panel.classList.add('v158Selecting');}
+  if(!bar){q('chatMoreMenu')?.classList.add('hidden');bar=document.createElement('div');bar.id='v158Selection';bar.className='v158Selection';bar.dir='ltr';v93Panel.prepend(bar);v93Panel.classList.add('v158Selecting');}
   v158HideMenu();bar.replaceChildren();
   const rows=v158Rows(),single=rows.length===1&&v34Available(rows[0]),valid=rows.every(m=>v34Available(m));
   const actions=document.createElement('div');actions.className='v158Actions';
-  const more=v158Icon('menu','More options',v158OpenMenu);more.setAttribute('aria-expanded','false');actions.append(more);
-  actions.append(v158Icon('forward','Forward',()=>{if(v158Current()&&window.v157Forward?.(v158Rows()))clear();},!valid));
-  actions.append(v158Icon('trash','Delete',confirmDelete));
+  if(single)actions.append(v158Icon('reply','Reply',()=>{if(!v158Current())return;const m=rows[0];clear();v34SetReply(m);}));
   const starred=valid&&rows.every(m=>(f1013State(me.id,activeConversation).stars||[]).includes(String(m.id)));
   const star=v158Icon('star',starred?'Unstar':'Star',v158Star,!valid);if(starred)star.classList.add('v158StarOn');actions.append(star);
-  if(single)actions.append(v158Icon('reply','Reply',()=>{if(!v158Current())return;const m=rows[0];clear();v34SetReply(m);}));
+  actions.append(v158Icon('trash','Delete',confirmDelete));
+  actions.append(v158Icon('forward','Forward',()=>{if(v158Current()&&window.v157Forward?.(v158Rows()))clear();},!valid));
+  if(valid||single){const more=v158Icon('menu','More options',v158OpenMenu);more.setAttribute('aria-expanded','false');actions.append(more);}
   const spacer=document.createElement('span');spacer.className='v158Spacer';const n=document.createElement('strong');n.className='v158Count';n.textContent=String(picks.size);
-  bar.append(actions,spacer,n,v158Icon('back','Cancel selection',clear));v93Schedule();
+  bar.append(v158Icon('back','Cancel selection',clear),n,spacer,actions);v93Schedule();
  }
 """
 s=s[:a]+new+s[b:]
@@ -3713,16 +3707,18 @@ rep(anchor,share+anchor)
 # Retain the existing full-screen contact picker and its validated send path.
 style=r"""
 <style id="v158SelectionStyle">
-#activeChatPanel.v158Selecting>.chathead,#activeChatPanel.v158Selecting>#v36PremiumStrip{display:none!important}
-#activeChatPanel>#v158Selection{display:flex!important;direction:ltr!important;flex-direction:row!important;align-items:center;justify-content:flex-start;position:relative;z-index:35;flex:0 0 56px;min-height:56px;max-height:56px;background:#161b20;color:#f5f7f8;padding:0 5px;box-sizing:border-box;gap:2px;overflow:visible}
+#activeChatPanel.v158Selecting>.chathead,#activeChatPanel.v158Selecting>#v36PremiumStrip,body.chat-mode #chatsView.chat-open #activeChatPanel.v158Selecting>.chathead,body.chat-mode #chatsView.chat-open #activeChatPanel.v158Selecting>#v36PremiumStrip{display:none!important}
+body.chat-mode #chatsView.chat-open #activeChatPanel:not(.v158Selecting) #chatMoreMenu{width:min(236px,68vw)!important;max-height:calc(100dvh - 90px)!important;border-radius:8px!important;padding:5px 0!important}
+body.chat-mode #chatsView.chat-open #activeChatPanel:not(.v158Selecting) #chatMoreMenu>button{min-height:46px!important;padding:10px 16px!important;font-size:15px!important;line-height:1.35!important;text-align:left!important}
+#activeChatPanel>#v158Selection{display:flex!important;direction:ltr!important;flex-direction:row!important;align-items:center;justify-content:flex-start;position:relative;z-index:35;flex:0 0 56px;min-height:56px;max-height:56px;background:#161b20;color:#f5f7f8;padding:0 5px;box-sizing:border-box;gap:0;overflow:visible}
 #v158Selection .v158Actions{display:flex;align-items:center;flex:0 0 auto;gap:0;direction:ltr}
-#v158Selection .v158Icon{background:transparent!important;border:0!important;box-shadow:none!important;color:#f5f7f8!important;padding:0!important;min-width:0!important;width:clamp(33px,10.9vw,48px);height:48px;min-height:48px;display:grid!important;place-items:center;border-radius:0!important}
+#v158Selection .v158Icon{background:transparent!important;border:0!important;box-shadow:none!important;color:#f5f7f8!important;padding:0!important;min-width:0!important;width:clamp(31px,13vw,48px)!important;max-width:48px!important;height:48px;min-height:48px;display:grid!important;place-items:center;border-radius:0!important}
 #v158Selection .v158Icon svg{width:23px;height:23px;display:block}
 #v158Selection .v158Icon:disabled{opacity:.35}
 #v158Selection .v158StarOn svg{fill:currentColor}
 #v158Selection .v158Spacer{flex:1;min-width:0}
-#v158Selection .v158Count{font-size:21px;font-weight:400;min-width:25px;text-align:center;font-variant-numeric:tabular-nums}
-#v158Selection .v158Menu{position:absolute;left:4px;right:auto;top:100%;width:min(59vw,260px);min-width:min(200px,calc(100vw - 8px));box-sizing:border-box;background:#161b20;color:#f5f7f8;border:0;border-radius:0 0 8px 8px;box-shadow:0 5px 12px #0006;padding:5px 0;z-index:100;direction:ltr!important}
+#v158Selection .v158Count{font-size:21px;font-weight:400;flex:0 0 36px;min-width:26px;text-align:center;font-variant-numeric:tabular-nums}
+#v158Selection .v158Menu{position:absolute;right:4px;left:auto;top:100%;width:min(55vw,240px);min-width:min(200px,calc(100vw - 8px));box-sizing:border-box;background:#161b20;color:#f5f7f8;border:0;border-radius:0 0 8px 8px;box-shadow:0 5px 12px #0006;padding:5px 0;z-index:100;direction:ltr!important}
 #v158Selection .v158Menu button{width:100%;display:block;min-height:54px;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;font-size:16px!important;font-weight:400!important;text-align:left!important;padding:12px 16px!important;white-space:normal}
 #v158Selection .v158Menu button:disabled{opacity:.35}
 #activeChatPanel .v93SelectedRow{background:rgba(32,201,107,.25)!important}
@@ -3794,5 +3790,5 @@ rep(anchor,native+anchor)
 p.write_text(s)
 t=g.read_text()
 assert t.count('versionName = "1.2.218"')==1
-g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.219"'))
-print('V158: approved physical-left icon toolbar, original toolbar deleted; functional share, forward, star, info and pin',flush=True)
+g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.220"'))
+print('V158 revised: exclusive normal/selection headers, WhatsApp icon order, compact supported menus',flush=True)
