@@ -2417,6 +2417,7 @@ s=s[:old]+r'''
   const remote=document.createElement('video'),local=document.createElement('video'),audio=document.createElement('audio');
   for(const v of [remote,local]){v.autoplay=true;v.playsInline=true;v.muted=true;}
   remote.className='v144Remote';local.className='v144Local';audio.autoplay=true;audio.playsInline=true;audio.srcObject=s.incoming;s.audio=audio;
+  for(const v of [remote,local])v.addEventListener('loadeddata',()=>{if(live(s))paint(s);});
   const previews=document.createElement('div');previews.className='v144Previews';const avatar=document.createElement('div');avatar.className='v146Avatar';avatar.append(v146Icon('person'));previews.append(avatar,remote,local);
   const hold=document.createElement('div');hold.className='v146Hold';const holdIcon=document.createElement('span');holdIcon.className='v146HoldIcon';holdIcon.append(v146Icon('pause'));const holdText=document.createElement('div');const heldName=document.createElement('strong'),heldState=document.createElement('small');heldState.textContent='On hold';holdText.append(heldName,heldState);const heldClock=document.createElement('span');heldClock.className='v146Clock';hold.append(holdIcon,holdText,heldClock);
   const controls=document.createElement('div');controls.className='v144Controls';
@@ -2494,9 +2495,10 @@ function v146BindConference(s,id,p){
    if(!live(s)||s.peers.get(id)!==p||typeof e.data!=='string'||e.data.length>16000)return;
    let d;try{d=JSON.parse(e.data);}catch(_){return;}
    if(d?.type==='ready'&&typeof d.key==='string'&&typeof d.ready==='boolean'&&typeof d.video==='boolean'){
-    p.report={key:d.key,ready:d.ready,video:d.video,at:Date.now()};void v146MediaCheck(s);return;
+    const changed=p.report?.key!==d.key||p.report?.ready!==d.ready||p.report?.video!==d.video;
+    p.report={key:d.key,ready:d.ready,video:d.video,at:Date.now()};if(changed)void v146MediaCheck(s);return;
    }
-   if(d?.type==='commit'&&id===s.host&&typeof d.key==='string'&&d.key===v146Key(s)&&s.v146Ready&&s.v146ReadyKey===d.key&&s.v146Staged&&!s.v146Committed){
+   if(d?.type==='commit'&&id===s.host&&typeof d.key==='string'&&d.key===v146Key(s)&&s.v146Ready&&s.v146ReadyKey===d.key&&!s.v146Committed){
     v146Commit(s);
    }
   };
@@ -2505,7 +2507,8 @@ function v146BindConference(s,id,p){
  else p.pc.ondatachannel=e=>attach(e.channel);
 }
 async function v146MediaCheck(s){
- if(!live(s)||s.v146MediaBusy||s.v146Committed)return;s.v146MediaBusy=true;
+ if(!live(s)||s.v146MediaBusy||s.v146Committed||s.group||!s.v146Staged&&Date.now()-s.started>90000)return;
+ if(Date.now()-(s.v146LastCheck||0)<400)return;s.v146LastCheck=Date.now();s.v146MediaBusy=true;
  try{
   const joined=s.members.filter(m=>m.state==='joined').map(m=>m.user_id),key=v146Key(s),ids=joined.filter(id=>id!==s.owner);
   const results=await Promise.all(ids.map(async id=>{
@@ -2532,7 +2535,7 @@ function v146Commit(s){
  if(!live(s)||s.v146Committed)return;s.v146Committed=true;s.handoff=true;s.v144SecondaryDone=true;
  for(const p of s.peers.values()){p.audio.muted=false;p.audio.play().catch(()=>{});}
  if(s.v144Secondary)window.v144ConferenceHandoff?.(s.v144Secondary.id);
- if(activeCall?.id===s.source)void finishCall('ended',true);
+ if(s.source&&activeCall?.id===s.source)void finishCall('ended',true);
  try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,s.kind);window.LUMZAAndroid?.v62AutoAudio?.(String(s.id),s.kind);}catch(_){}
  s.status.textContent='Conference connected';paint(s);
  if(s.v144Secondary?.addAfterMerge&&s.owner===s.host)void picker(s.kind,s.group,s);
