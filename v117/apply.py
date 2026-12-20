@@ -1463,3 +1463,70 @@ t=g.read_text()
 assert t.count('versionName = "1.2.195"')==1
 g.write_text(t.replace('versionName = "1.2.195"','versionName = "1.2.196"'))
 print('V135: hide intermediate chat list for verified notification launch, overlap call permission lookup; preserve existing call UI and signing',flush=True)
+
+
+# V136: returning to Android from a live video call restores the full call
+# rather than leaving the in-app minimized preview above the Chats list.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("window.f1118SystemPip=(on)=>{mode=!!on;document.body.classList.toggle('f1118SystemPip',mode);sync();return mode&&ready();};","""window.f1118SystemPip=(on)=>{
+ const wasPip=mode;mode=!!on;document.body.classList.toggle('f1118SystemPip',mode);sync();
+ if(!mode&&(wasPip||f1077Minimized))window.v136RequestCallRestore?.();
+ return mode&&ready();
+ };""")
+v136_js=r"""
+(()=>{
+ let returnCallId='',pendingRestoreId='',pendingOwner='';
+ function restore(){
+  if(!pendingRestoreId)return;
+  if(!activeCall||activeCall.id!==pendingRestoreId||me?.id!==pendingOwner){pendingRestoreId='';return;}
+  const bridge=window.LUMZAAndroid;
+  if(document.hidden||document.body.classList.contains('f1118SystemPip')||
+     window.v46Hidden?.()||(bridge?.isBiometricLockEnabled?.()&&!bridge?.isBiometricUnlocked?.()))return;
+  if(!f1055Connected||activeCall.callType!=='video')return;
+  pendingRestoreId='';
+  if(f1077Minimized)f1077Minimize();
+  $('callOverlay').classList.remove('hidden');
+ }
+ window.v136RequestCallRestore=()=>{
+  if(!me?.id||!activeCall||activeCall.callType!=='video'||!f1055Connected||!f1077Minimized)return;
+  pendingRestoreId=activeCall.id;pendingOwner=me.id;restore();
+ };
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){returnCallId=activeCall?.callType==='video'?activeCall.id:'';return;}
+  if(returnCallId&&activeCall?.id===returnCallId)window.v136RequestCallRestore();
+  returnCallId='';restore();
+ });
+ window.addEventListener('focus',restore);
+ // Retry only an actual pending return, never an intentional in-app Minimize.
+ setInterval(restore,250);
+ // Mirror only the local front-camera preview, not the transmitted stream,
+ // the remote participant, rear camera, screen sharing or call controls.
+ function cameraPreview(){
+  const localTrack=typeof localStream!=='undefined'?localStream?.getVideoTracks?.()[0]:null;
+  let front=false;
+  if(localTrack&&localTrack.readyState!=='ended'&&!f1077Share){
+   const settings=localTrack.getSettings?.()||{},constraints=localTrack.getConstraints?.()||{};
+   const raw=settings.facingMode||constraints.facingMode||'';
+   const facing=String(typeof raw==='object'?(raw.exact||raw.ideal||''):raw).toLowerCase();
+   const label=String(localTrack.label||'').toLowerCase();
+   front=facing==='user'||(!facing&&!/(back|rear|environment|world)/.test(label));
+  }
+  for(const video of document.querySelectorAll('#callOverlay video,#f1093CallStrip video,#f1118PipView video')){
+   const tracks=video.srcObject?.getVideoTracks?.()||[];
+   const own=!!localTrack&&tracks.some(t=>t===localTrack||t.id===localTrack.id);
+   video.classList.toggle('v136FrontPreview',front&&own);
+  }
+ }
+ cameraPreview();setInterval(cameraPreview,200);
+})();
+"""
+# Individual scale does not change the existing drag/placement transform.
+s+='\n<style id="v136FrontCamera">#callOverlay video.v136FrontPreview,#f1093CallStrip video.v136FrontPreview,#f1118PipView video.v136FrontPreview{scale:-1 1!important}</style>\n<script id="v136CallReturn">'+v136_js+'</script>\n'
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v136RequestCallRestore' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.196"')==1
+g.write_text(t.replace('versionName = "1.2.196"','versionName = "1.2.197"'))
+print('V136: restore full video call on Android return and mirror only own front-camera preview',flush=True)
