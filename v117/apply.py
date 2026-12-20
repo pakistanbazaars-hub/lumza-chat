@@ -1862,3 +1862,18 @@ t=g.read_text()
 assert t.count('versionName = "1.2.201"')==1
 g.write_text(t.replace('versionName = "1.2.201"','versionName = "1.2.202"'))
 print('V141: consistent mirrored local front-camera preview in small and enlarged views',flush=True)
+
+
+# V142: preserve the user-tested correct enlarged local front-camera view.
+# In the small local tile, neutralize the legacy transform exactly as in the
+# enlarged tile, so individual scale is the only horizontal reflection.
+# Scope to local front-camera video; leave remote media and layout untouched.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("html body #callOverlay.f1073Swap.f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:-1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}",
+    "html body #callOverlay.f1073Swap.f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:-1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}\nhtml body #callOverlay:not(.f1073Swap).f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:-1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.202"')==1
+g.write_text(t.replace('versionName = "1.2.202"','versionName = "1.2.203"'))
+print('V142: small local camera uses same single reflection as user-tested enlarged preview',flush=True)
