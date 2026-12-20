@@ -2266,3 +2266,86 @@ t=g.read_text()
 assert t.count('versionName = "1.2.204"')==1
 g.write_text(t.replace('versionName = "1.2.204"','versionName = "1.2.205"'))
 print('V144: hold/accept, swap two independent direct calls, explicit merge, swipe controls',flush=True)
+
+
+
+# V145: narrowly repair notification acceptance, waiting status and the
+# existing message-code lookup. No change to signing, camera, chat storage,
+# conference authorization or ordinary message privacy.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+# A waiting acknowledgement must refer to the waiting call, never the first call.
+rep("v65Waiting=c;\n const page=document.createElement('div');",
+    "v65Waiting=c;\n void window.v145WaitingSignal?.(c,'waiting');\n const page=document.createElement('div');")
+rep("const title=document.createElement('h2');title.textContent=c.call_type==='video'?'Incoming video call':'Incoming audio call';",
+    "const title=document.createElement('h2');title.textContent=c.call_type==='video'?'Video call waiting':'Audio call waiting';")
+rep("note.textContent='Connecting second call. First call stays connected.';",
+    "note.textContent='Connecting second call. First call stays connected.';\n   void window.v145WaitingSignal?.(fresh,'accepting');")
+# Notify the caller that the recipient explicitly chose Accept, before
+# Android permission/capture and SDP finish. Never claim Connected early.
+rep("activeCall.accepting=true;f1131PaintPhase();await setupPeer(activeCall.callType==='video');",
+    "activeCall.accepting=true;f1131PaintPhase();void sendCallSignal('offer',{f1086:'accepting'}).catch(()=>{});await setupPeer(activeCall.callType==='video');")
+rep("if(sig.payload?.f1086==='ringing'){if(activeCall.role==='caller'",
+    """if(sig.signal_type==='offer'&&['waiting','accepting'].includes(sig.payload?.f1086)){
+   if(activeCall.role==='caller'&&!activeCall.accepted&&!peer?.remoteDescription&&!f1055Connected){
+    activeCall.ringingAck=true;
+    if(sig.payload.f1086==='accepting'){
+     activeCall.remoteAccepting=true;f1056StopRingback();
+    }else if(!activeCall.remoteAccepting){activeCall.remoteWaiting=true;f1056StartRingback(activeCall.id);}
+    f1131PaintPhase();
+   }return;
+  }
+  if(sig.payload?.f1086==='ringing'){if(activeCall.role==='caller'&&!activeCall.remoteAccepting""")
+rep("sig.payload?.f1086==='ringing'||sig.payload?.v124SystemHold===true",
+    "['ringing','waiting','accepting'].includes(sig.payload?.f1086)||sig.payload?.v124SystemHold===true")
+rep("if(c.accepted||c.accepting||peer?.remoteDescription)acceptedAt ||= now;",
+    "if(c.accepted||c.accepting||c.remoteAccepting||peer?.remoteDescription)acceptedAt ||= now;")
+rep("if(c.accepted||c.accepting||pc?.remoteDescription)return",
+    "if(c.accepted||c.accepting||c.remoteAccepting||pc?.remoteDescription)return")
+rep("return c.ringingAck?'Ringing…':'Calling…';",
+    "return c.remoteWaiting?'Waiting…':c.ringingAck?'Ringing…':'Calling…';")
+rep("if(call.status==='ringing'&&activeCall.role==='caller'&&Date.now()-Date.parse(call.created_at)>45000){",
+    "if(call.status==='ringing'&&activeCall.role==='caller'&&!activeCall.remoteAccepting&&Date.now()-Date.parse(call.created_at)>45000){")
+# Do not reissue the incoming-call preference lookup in the waiting branch.
+# Both branches use the same already-running owner-scoped request.
+rep("const {data:p,error:e}=await sb.from('lumza_profiles').select('incoming_calls_enabled').eq('user_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(4500));if(e)throw e;\n    if(!current()||!sameAction())",
+    "const {data:p,error:e}=await v135PreferenceTask;if(e)throw e;\n    if(!current()||!sameAction())")
+# A slow request must not be aborted repeatedly before the server can respond.
+# The notification preference and exact ringing-row lookup stay parallel.
+rep("const v135PreferenceTask=Promise.resolve(sb.from('lumza_profiles').select('incoming_calls_enabled').eq('user_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(4500)))",
+    "const v135PreferenceTask=Promise.resolve(sb.from('lumza_profiles').select('incoming_calls_enabled').eq('user_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(10000)))")
+rep("eq('id',intent.call_id).eq('callee_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(4500));if(error)throw error;",
+    "eq('id',intent.call_id).eq('callee_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(10000));if(error)throw error;")
+# Keep the existing message-code gate fail-closed, but give an explicit Send
+# priority over the background poll interval; never drop the user's draft.
+rep("sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(4500))",
+    "sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(11000))")
+rep("async function poll(){const next=current();if(next?.key!==ctx?.key)reset(next);if(!ctx||checking||busy||document.hidden)return;\n const x=ctx,epoch=seq,now=Date.now();if(now-lastCheck<3500)return;",
+    "async function poll(force=false){const next=current();if(next?.key!==ctx?.key)reset(next);if(!ctx||checking||busy||document.hidden)return;\n const x=ctx,epoch=seq,now=Date.now();if(!force&&now-lastCheck<3500)return;")
+rep("const deadline=Date.now()+8500;\n  const btn=document.getElementById('sendMessage');",
+    "const deadline=Date.now()+20000;let nextAttempt=0;\n  const btn=document.getElementById('sendMessage');")
+rep("const feedback=document.createElement('div');\n  feedback.className='v138SendChecking';\n  feedback.setAttribute('role','status');\n  feedback.textContent='Pending · Checking connection…';\n  const pane=document.getElementById('messages');\n  if(pane){pane.append(feedback);pane.scrollTop=pane.scrollHeight;}",
+    "const pendingNotice=document.createElement('div');\n  pendingNotice.className='v138SendChecking';\n  pendingNotice.setAttribute('role','status');\n  pendingNotice.textContent='Pending · Checking connection…';\n  const pane=document.getElementById('messages');\n  if(pane){pane.append(pendingNotice);pane.scrollTop=pane.scrollHeight;}")
+rep("if(!checking&&!busy){void poll();}\n    await new Promise(resolve=>setTimeout(resolve,100));",
+    "if(!checking&&!busy&&Date.now()>=nextAttempt){nextAttempt=Date.now()+1000;void poll(true);}\n    await new Promise(resolve=>setTimeout(resolve,100));")
+rep("}finally{feedback.remove();if(v132SendWait===ticket)",
+    "}finally{pendingNotice.remove();if(v132SendWait===ticket)")
+v145_js=r"""
+(()=>{
+ window.v145WaitingSignal=async(c,kind)=>{
+  const owner=me?.id;
+  if(!owner||c?.callee_id!==owner||!['waiting','accepting'].includes(kind)||!f55Uuid(c.id)||!f1097Fresh(c)||c.status!=='ringing'||v65Waiting?.id!==c.id)return;
+  if(window.LUMZAAndroid?.isBiometricLockEnabled?.()&&!window.LUMZAAndroid?.isBiometricUnlocked?.())return;
+  const row={id:crypto.randomUUID(),call_id:c.id,sender_id:owner,recipient_id:c.caller_id,signal_type:'offer',payload:{f1086:kind}};
+  try{await sb.from('lumza_call_signals').insert(row).abortSignal(AbortSignal.timeout(8000));}catch(_){}
+ };
+})();
+"""
+s+='\n<script id="v145WaitingSignal">'+v145_js+'</script>'
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(k in raw for k in ('remoteAccepting','v145WaitingSignal','pendingNotice')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.205"')==1
+g.write_text(t.replace('versionName = "1.2.205"','versionName = "1.2.206"'))
+print('V145: explicit waiting and answer acknowledgement; bounded priority lookup, unchanged message-code privacy',flush=True)
