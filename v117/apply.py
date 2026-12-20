@@ -1848,3 +1848,17 @@ t=g.read_text()
 assert t.count('versionName = "1.2.200"')==1
 g.write_text(t.replace('versionName = "1.2.200"','versionName = "1.2.201"'))
 print('V140: retain known small self-preview, isolate natural orientation to enlarged self-view; no remote video change',flush=True)
+
+
+# V141: match the user's known-good small front-camera self-preview when enlarged.
+# Apply the same single horizontal reflection in both sizes; reset the enlarged
+# video's legacy transform to prevent a second reflection. Remote media unchanged.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("html body #callOverlay.f1073Swap.f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}",
+    "html body #callOverlay.f1073Swap.f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:-1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.201"')==1
+g.write_text(t.replace('versionName = "1.2.201"','versionName = "1.2.202"'))
+print('V141: consistent mirrored local front-camera preview in small and enlarged views',flush=True)
