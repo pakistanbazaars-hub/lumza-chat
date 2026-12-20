@@ -3331,3 +3331,32 @@ t=g.read_text()
 assert t.count('versionName = "1.2.210"')==1
 g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.213"'))
 print('V152: exact 1.2.210 code recovery; version metadata only',flush=True)
+
+
+# V153: only remove the extra video acceptance during an accepted call.
+# Use the existing camera toggle and transport; do not alter startup,
+# ordinary messages, call setup, camera orientation or any other handler.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+a=s.index('async function f1073RequestVideo(){')
+b=s.index('\nfunction f1073Ask',a)
+old_request=s[a:b]
+assert 'Waiting for video acceptance' in old_request
+new_request="""async function f1073RequestVideo(){if(!f1055Connected||!activeCall||f1073VideoReady||window.v124Held?.())return;if(f1073Pending||f1073Incoming)return;if(!f1073Sender())return f1073Status('Video upgrade requires the updated app on both phones.');const call=activeCall.id,token=crypto.randomUUID();f1073Pending={token,call};try{await f1073Send('video-request',token,{directCamera:true});if(activeCall?.id!==call||!f1055Connected)return;await v75StartBothVideo(call);}catch(e){if(activeCall?.id===call)f1073Status(e.message||'Video connection unavailable. Audio continues.');}finally{if(f1073Pending?.token===token)f1073Pending=null;}}"""
+c=s.index("case 'video-request':{",b)
+d=s.index("case 'video-accept':",c)
+old_case=s[c:d]
+assert 'Video call request' in old_case
+new_case="""case 'video-request':{if(!f1073Sender())return;if(!f1073VideoReady){f1073ShowVideo();$('callOverlay').classList.remove('f1073Swap');$('f1073Video').hidden=true;const camera=$('f1055Camera'),on=!!localStream?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled);camera.textContent=on?'Camera off':'Camera on';camera.setAttribute('aria-pressed',String(!on));}if(!p.directCamera)await f1073Send('video-accept',p.token);break;}
+"""
+original=s
+rep(old_request,new_request)
+rep(old_case,new_case)
+assert s.replace(new_request,old_request,1).replace(new_case,old_case,1)==original
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'async function f1073RequestVideo' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.213"')==1
+g.write_text(t.replace('versionName = "1.2.213"','versionName = "1.2.214"'))
+print('V153: only video request sender and receiver handlers changed; all other HTML identical',flush=True)
