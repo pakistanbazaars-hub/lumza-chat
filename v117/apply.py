@@ -2051,8 +2051,8 @@ v144_js=r"""
  function effective(s){return s.manual||s.remoteHold||s.systemHold;}
  function applyMedia(s){
   if(!live(s))return;const hold=effective(s);
-  for(const t of s.stream?.getTracks()||[])t.enabled=!hold&&s.preferences.get(t)!==false;
-  if(s.audio){s.audio.muted=!!hold;if(!hold)s.audio.play().catch(()=>{});}
+  for(const t of s.stream?.getTracks()||[])t.enabled=!!s.armed&&!hold&&s.preferences.get(t)!==false;
+  if(s.audio){s.audio.muted=!!hold||!s.armed;if(!hold&&s.armed)s.audio.play().catch(()=>{});}
   paint(s);
  }
  function localHold(s,held){
@@ -2172,6 +2172,8 @@ v144_js=r"""
    if(!row.error&&row.data&&['ended','missed','rejected'].includes(row.data.status)){await closeSecond(s,false,!!room());return;}
    if(!signals.error)for(const x of signals.data||[])enqueue(s,x);
    const pc=s.pc;
+   if(pc?.connectionState==='connected'||['connected','completed'].includes(pc?.iceConnectionState))s.connectedOnce=true;
+   if(s.accepted&&!s.connectedOnce&&!effective(s)&&Date.now()-s.started>40000){await closeSecond(s,true);if(primary(s))v29Notice('Second call could not connect. First call resumed.');return;}
    if(s.accepted&&!effective(s)&&pc&&['failed','disconnected'].includes(pc.connectionState)&&Date.now()-s.lastRestart>10000){s.lastRestart=Date.now();void signal(s,'offer',{f1076:'restart-request',token:crypto.randomUUID()}).catch(()=>{});}
   }catch(_){}finally{s.polling=false;}
  }
@@ -2187,7 +2189,7 @@ v144_js=r"""
  window.v144AcceptWaiting=async c=>{
   if(second||choiceBusy||!activeCall?.accepted||!peer||!localStream||locked()||room())throw Error('First call is not ready.');
   const owner=me.id,firstId=activeCall.id;
-  const s={id:c.id,otherUserId:c.caller_id,callType:c.call_type,firstId,owner,selected:'second',preferences:new Map(),incoming:new MediaStream(),ice:[],seen:new Set(),chain:Promise.resolve(),manual:false,remoteHold:false,systemHold:false,seq:0,remoteSeq:0,accepted:false,closed:false,lastRestart:0};
+  const s={id:c.id,otherUserId:c.caller_id,callType:c.call_type,firstId,owner,selected:'second',preferences:new Map(),incoming:new MediaStream(),ice:[],seen:new Set(),chain:Promise.resolve(),manual:false,remoteHold:false,systemHold:false,seq:0,remoteSeq:0,accepted:false,armed:false,closed:false,lastRestart:0,started:Date.now(),connectedOnce:false};
   choiceBusy=true;second=s;
   try{
    const current=()=>live(s)&&primary(s)&&!locked();
@@ -2207,14 +2209,15 @@ v144_js=r"""
    for(const t of pc.getTransceivers())if(t.receiver.track.kind==='video'&&!t.sender.track)t.direction='sendrecv';
    await pc.setLocalDescription(await pc.createAnswer());
    if(!current()||!window.v144PrimaryHold(true))throw Error('First call changed.');
-   for(const t of s.stream.getTracks())t.enabled=s.preferences.get(t)!==false;
+   s.armed=true;applyMedia(s);
    const accepted=await v29AcceptCall(s.id,pc.localDescription.toJSON(),current);
+   s.accepted=!!accepted;
    if(!accepted||!current())throw Error('Second call is no longer available.');
-   s.accepted=true;build(s);
+   s.started=Date.now();build(s);applyMedia(s);
    s.channel=sb.channel('lumza-waiting-'+s.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'lumza_call_signals',filter:'call_id=eq.'+s.id},e=>enqueue(s,e.new))
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'lumza_calls',filter:'id=eq.'+s.id},e=>{if(live(s)&&['ended','missed','rejected'].includes(e.new.status))void closeSecond(s,false,!!room());}).subscribe(()=>void poll(s));
    s.poll=setInterval(()=>tick(s),1000);tick(s);
-  }catch(e){if(live(s))await closeSecond(s,!!s.accepted);throw e;}
+  }catch(e){if(live(s))await closeSecond(s,!!s.accepted);else {try{s.pc?.close();}catch(_){}s.stream?.getTracks().forEach(t=>t.stop());if(second===s)second=null;}throw e;}
   finally{choiceBusy=false;}
  };
  window.v144ConferenceMedia=async kind=>{
