@@ -3030,3 +3030,226 @@ t=g.read_text()
 assert t.count('versionName = "1.2.207"')==1
 g.write_text(t.replace('versionName = "1.2.207"','versionName = "1.2.208"'))
 print('V147: opt-in call-chat voice typing with independent mute, four-second silence and Android speech bridge',flush=True)
+
+
+
+# V148: approved video Call Chat overlay only. Keep video, call media,
+# negotiation, ordinary chat and permanent APK signing unchanged.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+a=s.index('function renderMessages(follow=true){const oldTop=messages.scrollTop;updateChatVisibility();')
+b=s.index('function setCallMode(on)',a)
+s=s[:a]+s[a:b].replace('function renderMessages(','function v148OldRender(',1)+r'''
+function v148Video(){return activeChatCall()&&activeCall?.callType==='video';}
+function v148Receipt(m,state){
+ const ch=channel,owner=uid();if(!ch||!remoteReady||!owner||channelPeer!==activeCall?.id)return;
+ void ch.send({type:'broadcast',event:'receipt-v148',payload:{sender:owner,id:m.id,state}}).then(result=>{
+  if(result==='ok'&&state==='read')m.receiptSent=true;
+ }).catch(()=>{});
+}
+function v148Direction(t){for(const c of t){if(/\p{L}/u.test(c))return /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u.test(c)?'rtl':'ltr';}return 'ltr';}
+function v148Seen(){
+ if(!v148Video()||document.hidden||chat.hidden||overlay.classList.contains('hidden')||f1077Minimized||document.body.classList.contains('f1118SystemPip'))return;
+ const rect=messages.getBoundingClientRect();
+ if(rect.height<1)return;
+ for(const b of messages.children){
+  const m=received.find(x=>x.id===b.dataset.messageId),r=b.getBoundingClientRect();
+  if(m&&!m.own&&r.height>0&&r.top>=rect.top-2&&r.bottom<=rect.bottom+2&&r.top>=0&&r.bottom<=innerHeight){
+   if(!m.read){m.read=true;v148Receipt(m,'read');}
+   const tick=b.querySelector('.v148Tick');if(tick){tick.textContent='✓✓';tick.classList.add('read');}
+  }
+ }
+}
+function renderMessages(follow=true){
+ if(!v148Video()){v148OldRender(follow);return;}
+ updateChatVisibility();messages.replaceChildren();
+ const start=callMode?0:previewStart;
+ const max=Math.max(65,Math.min(innerHeight*.38,(window.visualViewport?.height||innerHeight)*.38));
+ messages.style.maxHeight=max+'px';
+ for(const m of received.slice(start).slice(-40)){
+  const full=expanded.has(m.id),dir=v148Direction(m.text),length=Array.from(m.text).length;
+  const b=btn('',()=>{if(expanded.has(m.id))expanded.delete(m.id);else{expanded.clear();expanded.add(m.id);}renderMessages(false);});
+  b.dataset.messageId=m.id;b.dir=dir;b.className='v148Message '+(m.own?'own':'other')+(full?' expanded':'');
+  b.style.fontSize=(length<=35?28:length<=110?26:23)+'px';
+  const body=make('span',m.text,'v148Body');body.dir=dir;
+  const tick=make('span',m.read?'✓✓':m.delivered||!m.own?'✓✓':'✓','v148Tick');if(m.read)tick.classList.add('read');
+  b.append(body,tick);messages.append(b);
+  if(!full&&body.scrollHeight>body.clientHeight+2)b.append(make('small','Read more','v148More'));
+  else if(full)b.append(make('small','Read less','v148More'));
+ }
+ if(expanded.size){
+  const target=[...messages.children].find(b=>expanded.has(b.dataset.messageId));
+  if(target){messages.replaceChildren(target);target.style.maxHeight=max+'px';}
+ }else while(messages.children.length>1&&messages.scrollHeight>max+2)messages.firstElementChild.remove();
+ const rows=[...messages.children];rows.forEach((row,i)=>{row.style.opacity=!expanded.size&&rows.length>=3&&i===0?'.7':!expanded.size&&rows.length>=5&&i===1?'.87':'1';});
+ messages.scrollTop=expanded.size?0:messages.scrollHeight;requestAnimationFrame(v148Seen);
+}
+'''+s[b:]
+rep("remoteTyping=false;clearTimeout(typingTimer);const follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;received.push({id:x.id,text:x.text});renderMessages(follow);",
+    "remoteTyping=false;clearTimeout(typingTimer);const follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;const m={id:x.id,text:x.text,own:false,delivered:true,read:false};received.push(m);if(v148Video())v148Receipt(m,'delivered');renderMessages(follow);")
+rep("}).on('broadcast',{event:'typing'},({payload:x})=>{if(!valid(x))return;remoteTyping",
+    """}).on('broadcast',{event:'receipt-v148'},({payload:x})=>{
+  if(!valid(x)||!v148Video()||typeof x.id!=='string'||!['delivered','read'].includes(x.state))return;
+  const m=received.find(m=>m.own&&m.id===x.id);if(!m)return;
+  m.delivered=true;if(x.state==='read')m.read=true;
+  const tick=[...messages.children].find(b=>b.dataset.messageId===m.id)?.querySelector('.v148Tick');
+  if(tick){tick.textContent='✓✓';tick.classList.toggle('read',!!m.read);}
+ }).on('broadcast',{event:'typing'},({payload:x})=>{if(!valid(x))return;remoteTyping""")
+rep("const focused=document.activeElement===input;sending=true;send.disabled=true;try{const result=await ch.send({type:'broadcast',event:'text',payload:{id:crypto.randomUUID(),sender:owner,text}});",
+    """const focused=document.activeElement===input,msg={id:crypto.randomUUID(),text,own:true,delivered:false,read:false},video=v148Video();sending=true;send.disabled=true;
+ if(video){received.push(msg);renderMessages();}
+ try{const result=await ch.send({type:'broadcast',event:'text',payload:{id:msg.id,sender:owner,text}});""")
+rep("clearTimeout(typingEnd);}}catch(e){warn(e.message||'Message not sent');}finally{if(channel===ch)",
+    "clearTimeout(typingEnd);}}catch(e){if(video&&channel===ch&&!msg.delivered){received=received.filter(m=>m!==msg);renderMessages();}warn(e.message||'Message not sent');}finally{if(channel===ch)")
+# Keep voice ON as a call-scoped user preference, independent of a transient
+# recognition session. Actual capture still pauses for hidden/locked chat.
+rep("let v147Session=null,v147Starting=false;",
+    """let v147Session=null,v147Starting=false,v148Wanted=false,v148Owner='',v148Call='',v148RetryAt=0,v148Failures=0,v148DraftBlocked=false,v148LastStatus='';
+function v148Recover(reason,keep=true){
+ const x=v147Session;
+ v147Stop(reason,keep);
+ if(v148Wanted){v148Failures++;v148RetryAt=Date.now()+Math.min(10000,500*Math.pow(2,Math.min(4,v148Failures)));v148DraftBlocked=!!(keep&&input.value.trim());v148LastStatus=reason;v147Paint();}
+}
+function v148Toggle(){
+ if(v148Wanted){v148Wanted=false;v148DraftBlocked=false;v147Stop('Voice typing OFF',true);return;}
+ if(!v147Visible())return;
+ v148Wanted=true;v148Owner=uid();v148Call=activeCall.id;v148RetryAt=0;v148Failures=0;v148DraftBlocked=false;v148LastStatus='';v147Paint();void v147Start();
+}""")
+rep("v147Voice.disabled=!v147Visible()||!remoteReady||v147Starting;\n v147Voice.textContent=v147Session?'Voice Typing ON':'Voice Typing OFF';v147Voice.classList.toggle('on',!!v147Session);v147Voice.setAttribute('aria-pressed',String(!!v147Session));\n v147Lang.disabled=!!v147Session||v147Starting;",
+    """v147Voice.disabled=!v147Visible()&&!v148Wanted;
+ v147Voice.textContent=v148Wanted?'Voice Typing ON':'Voice Typing OFF';v147Voice.classList.toggle('on',v148Wanted);v147Voice.setAttribute('aria-pressed',String(v148Wanted));
+ v147Lang.disabled=false;v147Audio.textContent=on?'Audio ON':'Audio OFF';
+ if(v148Wanted&&!v147Session){v147Status.hidden=false;v147Status.textContent=v148DraftBlocked?'Voice ON · review or send draft':!v147Visible()?'Voice ON · paused':v148LastStatus?'Voice ON · '+v148LastStatus:'Voice ON · reconnecting…';}""")
+a=s.index('function v147BeginPhrase(x){')
+b=s.index("const strip=make('div');strip.id='f1093CallStrip';",a)
+chunk=s[a:b].replace("v147Stop('","v148Recover('")
+chunk=chunk.replace("if(v147Session===x)v148Recover('',false);","if(v147Session===x)v147Stop('',true);")
+chunk=chunk.replace("v147ResetPhrase(x);v147Show(x,'Listening · 4 seconds to send');","v147ResetPhrase(x);v148Failures=0;v148LastStatus='';v147Show(x,'Listening · 4 seconds to send');")
+chunk=chunk.replace("if(v147Starting||v147Session||!v147Visible()||!remoteReady)return;","if(v147Starting||v147Session||!v148Wanted||!v147Visible()||!remoteReady)return;")
+chunk=chunk.replace("if(!v147Visible()||activeCall?.id!==callId||uid()!==owner||localStream!==source)","if(!v148Wanted||!v147Visible()||activeCall?.id!==callId||uid()!==owner||localStream!==source)")
+chunk=chunk.replace("v147Status.textContent='Voice typing needs Android 13+ and a compatible speech service.';return;","v148LastStatus='compatible Android speech service required';v148RetryAt=Date.now()+12000;v147Status.textContent='Voice ON · '+v148LastStatus;return;")
+# No-match/timeout without any text simply rearms; unconfirmed text stays
+# in the draft, never silently sent as a successful recognition.
+chunk=chunk.replace("v148Recover('Speech recognition paused ('+String(event.text||'unavailable')+'). Draft retained.');return;",
+ "v148Recover(v147Draft(x)?'Review speech draft':'Listening again…');return;")
+c=chunk.index('v147Voice.onclick=')
+chunk=chunk[:c]+r'''
+v147Voice.onclick=v148Toggle;
+const v147OriginalSubmit=form.onsubmit;
+form.onsubmit=async e=>{
+ if(v147Session&&!v147Session.sending)v147Stop('',true);
+ await v147OriginalSubmit(e);
+ if(v148Wanted&&!input.value.trim()){v148DraftBlocked=false;v148RetryAt=Date.now()+250;v148LastStatus='';}
+};
+send.addEventListener('click',()=>{if(v147Session&&!v147Session.sending)v147Stop('',true);});
+const v147Refresh=()=>{
+ if(v148Wanted&&(activeCall?.id!==v148Call||uid()!==v148Owner)){v148Wanted=false;v148DraftBlocked=false;v147Stop('',false);}
+ if(v147Session&&!v147Live(v147Session))v147Stop('',true);
+ if(v148Wanted&&!v147Session&&!v147Starting&&v147Visible()&&remoteReady&&Date.now()>=v148RetryAt){
+  if(!input.value.trim())v148DraftBlocked=false;
+  if(!v148DraftBlocked&&!input.value.trim()){v148RetryAt=Date.now()+1500;void v147Start();}
+ }
+ v147Paint();v148HeaderSync();
+};
+setInterval(v147Refresh,250);
+document.addEventListener('visibilitychange',v147Refresh);
+window.addEventListener('pagehide',()=>v147Stop('',false));
+'''
+s=s[:a]+chunk+s[b:]
+# Compact custom language popup, no native Android selection modal.
+rep("v147Voice.title='Uses your phone speech recognition service; audio may be processed by that service.';v147Bar.append(v147Audio,v147Voice,v147Lang,v147Status);chat.insertBefore(v147Bar,form);",
+    """v147Voice.title='Uses your phone speech recognition service; audio may be processed by that service.';
+v147Lang.hidden=true;
+const v148LangBox=make('div');v148LangBox.id='v148LangBox';
+const v148LangBtn=make('button','Roman Urdu ▾');v148LangBtn.type='button';v148LangBtn.id='v148LangBtn';v148LangBtn.setAttribute('aria-expanded','false');
+const v148Menu=make('div');v148Menu.id='v148LangMenu';v148Menu.hidden=true;
+function v148CloseMenu(){v148Menu.hidden=true;v148LangBtn.setAttribute('aria-expanded','false');}
+v148LangBtn.onclick=()=>{v148Menu.hidden=!v148Menu.hidden;v148LangBtn.setAttribute('aria-expanded',String(!v148Menu.hidden));};
+for(const option of v147Lang.options){
+ const b=make('button',option.textContent);b.type='button';b.onclick=()=>{
+  if(v147Session)v147Stop('',true);
+  v147Lang.value=option.value;v148LangBtn.textContent=option.textContent+' ▾';v148CloseMenu();input.dir=option.value==='ur-PK'?'rtl':'auto';
+  v148DraftBlocked=!!input.value.trim();v148RetryAt=0;v148LastStatus='';
+  for(const item of v148Menu.children)item.setAttribute('aria-pressed',String(item===b));
+ };b.setAttribute('aria-pressed',String(option.value===v147Lang.value));v148Menu.append(b);
+}
+document.addEventListener('pointerdown',e=>{if(!v148LangBox.contains(e.target))v148CloseMenu();},true);
+v148LangBox.append(v148LangBtn,v148Menu,v147Lang);
+v147Bar.append(v147Voice,v148LangBox,v147Status);chat.insertBefore(v147Bar,form);
+actions.replaceChildren(end,hide,v147Audio);end.textContent='End Call';input.dir='auto';
+const v148Header=make('div');v148Header.id='v148CallHeader';v148Header.hidden=true;
+const v148Phase=make('span'),v148Time=make('span'),v148Identity=make('span'),v148Add=make('button','+ Add Call');
+v148Phase.id='v148Phase';v148Time.id='v148Time';v148Identity.id='v148Identity';v148Add.type='button';v148Add.id='v148Add';
+v148Add.onclick=()=>$('f1081DirectAdd')?.click();
+v148Header.append(v148Phase,v148Time,v148Identity,v148Add);card.append(v148Header);
+function v148HeaderSync(){
+ const show=callMode&&v148Video()&&!f1077Minimized&&!overlay.classList.contains('hidden')&&!window.f1081Conference?.state&&!window.v144HasSecond?.();
+ v148Header.hidden=!show;overlay.classList.toggle('v148VideoChat',!!show);
+ if(!show)return;
+ const phase=$('callSubheading')?.textContent||'Connecting…';
+ if(v148Phase.textContent!==phase)v148Phase.textContent=phase;
+ v148Phase.classList.toggle('connected',/^connected$/i.test(phase.trim()));
+ const time=$('f1055Timer')?.textContent||'00:00';if(v148Time.textContent!==time)v148Time.textContent=time;
+ const identity=($('f1039CallIdentity')?.textContent||$('callHeading')?.textContent||'').trim().replace(/\\s*\\n\\s*/g,' · ');
+ if(v148Identity.textContent!==identity)v148Identity.textContent=identity;
+ v148Identity.title=identity;v148Add.disabled=!!$('f1081DirectAdd')?.hidden;
+}""")
+rep("function setCallMode(on){if(!on&&typeof v147Session!=='undefined'&&v147Session)v147Stop('',false);",
+    "function setCallMode(on){if(!on&&typeof v147Session!=='undefined'&&v147Session)v147Stop('',true);")
+rep("function clearChat(){stopBell();remoteTyping=false;setCallMode(false);",
+    "function clearChat(){stopBell();remoteTyping=false;v148Wanted=false;v148DraftBlocked=false;setCallMode(false);")
+# Fit to available height when the keyboard opens, without a fixed message
+# count and without changing the live video's dimensions.
+rep("window.addEventListener('pagehide',()=>v147Stop('',false));",
+    """window.addEventListener('pagehide',()=>v147Stop('',false));
+window.visualViewport?.addEventListener('resize',()=>{if(callMode&&v148Video())renderMessages();});
+messages.addEventListener('scroll',()=>requestAnimationFrame(v148Seen));""")
+s+=r'''
+<style id="v148PrivateCallChat">
+#callOverlay.v148VideoChat #callHeading,#callOverlay.v148VideoChat #callSubheading,#callOverlay.v148VideoChat #f1039CallIdentity,#callOverlay.v148VideoChat #f1055Timer,#callOverlay.v148VideoChat #f1053CallAvatar,#callOverlay.v148VideoChat #f1081DirectAdd{display:none!important}
+#callOverlay.v148VideoChat.f1086Clean #f1055Timer{display:none!important}
+#callOverlay.v148VideoChat #v148CallHeader:not([hidden]){position:absolute;top:max(8px,env(safe-area-inset-top));left:8px;right:8px;z-index:130;display:flex!important;align-items:center;gap:5px;box-sizing:border-box;padding:6px;border-radius:9px;background:#14262de0;direction:ltr;white-space:nowrap;color:white;font-size:11px;font-weight:700}
+#v148Phase.connected{color:#39ff86}
+#v148Time{font-variant-numeric:tabular-nums;flex:none}
+#v148Identity{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right}
+#v148Add{flex:none;font-size:10px;padding:5px 6px;min-height:26px;border-radius:6px;color:white;background:#304950;border:0}
+#v148CallHeader[hidden]{display:none!important}
+#callOverlay.v148VideoChat.f1086Clean .call-card>#f1093CallChat:not([hidden]){display:grid!important}
+#callOverlay.v148VideoChat #f1093CallChat{bottom:max(8px,env(safe-area-inset-bottom));gap:5px;background:transparent!important}
+#f1093CallMessages:has(.v148Message){width:100%;overflow-y:auto;overflow-x:hidden;align-items:stretch;gap:4px;max-height:38dvh;mask-image:linear-gradient(to bottom,#000b 0,#000 12%,#000 100%)}
+#f1093CallMessages button.v148Message{flex-shrink:0;max-width:95%;width:fit-content;min-width:0;background:transparent!important;box-shadow:none!important;border:0!important;padding:3px 5px;line-height:1.25;font-weight:800!important;white-space:normal;text-shadow:0 1px 3px #000,1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000;word-break:normal;overflow-wrap:anywhere;color:#fff!important}
+#f1093CallMessages button.v148Message.own{color:#ffadc5!important}
+#f1093CallMessages button.v148Message[dir=ltr]{direction:ltr!important;text-align:left!important;align-self:flex-start}
+#f1093CallMessages button.v148Message[dir=rtl]{direction:rtl!important;text-align:right!important;align-self:flex-end}
+#f1093CallMessages .v148Body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;unicode-bidi:plaintext;overflow-wrap:anywhere}
+#f1093CallMessages button.v148Message.expanded{font-size:23px!important;width:95%;max-height:38dvh;overflow:auto;background:#10212de8!important}
+#f1093CallMessages button.v148Message.expanded.own{color:#ffadc5!important}
+#f1093CallMessages .v148Message.expanded .v148Body{display:block;-webkit-line-clamp:unset;overflow:visible}
+#f1093CallMessages .v148Tick{font-size:12px;color:#d5dde0;display:inline-block;direction:ltr;vertical-align:middle;margin-inline-start:4px;text-shadow:0 1px 3px #000}
+#f1093CallMessages .v148Tick.read{color:#39ff86}
+#f1093CallMessages .v148More{color:#e4eff3;font-size:12px;display:inline-block;margin-inline-start:5px}
+#v147CallVoiceBar{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:4px;gap:5px;background:#192b33e8}
+#v147VoiceStatus{color:#83ffb5}
+#v148LangBox{position:relative;min-width:0}
+#v148LangBtn{width:100%;text-align:center;background:#30434c!important}
+#v148LangMenu{position:absolute;bottom:calc(100% + 5px);left:0;right:0;z-index:150;display:grid;background:#293e47;border:1px solid #70848c;border-radius:9px;padding:4px;box-shadow:0 4px 18px #0008}
+#v148LangMenu button{border:0!important;min-height:35px!important;text-align:left;background:transparent!important}
+#v148LangMenu button[aria-pressed=true]{background:#176044!important}
+#v148LangMenu[hidden],#v147CallLanguage[hidden]{display:none!important}
+#f1100CallChatActions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important}
+#f1100CallChatActions[hidden]{display:none!important}
+#f1100CallChatActions button{width:100%;min-width:0;padding:8px 3px!important;font-size:12px!important;min-height:36px;border-radius:18px;color:white;font-weight:700;border:0}
+#f1093ChatEnd{background:#d52c43!important}
+#f1100HideCallChat{background:#263940!important}
+#v147CallAudio{background:#146044!important}
+#v147CallAudio.off{background:#84313d!important}
+#f1093CallForm input{unicode-bidi:plaintext}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v148Receipt' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.208"')==1
+g.write_text(t.replace('versionName = "1.2.208"','versionName = "1.2.209"'))
+print('V148: approved call-chat overlay, real read receipts and persistent voice toggle',flush=True)
