@@ -1938,3 +1938,328 @@ t=g.read_text()
 assert t.count('versionName = "1.2.203"')==1
 g.write_text(t.replace('versionName = "1.2.203"','versionName = "1.2.204"'))
 print('V143: camera button opens explicit On/Off option; preserve existing media toggles',flush=True)
+
+
+
+# V144: independent waiting-call media, explicit hold/swap and two-source conference.
+# No schema change: the deployed authenticated conference RPC already supports
+# secondary_call. Do not terminate either source simply to answer the other.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("state.local||state.remote","state.local||state.remote||state.manual")
+rep("const hold=st.local||st.remote;","const hold=st.local||st.remote||st.manual;")
+rep("const seq=st.seq,held=st.local;","const seq=st.seq,held=!!(st.local||st.manual);")
+rep("window.v124SystemInterrupt=nativeState;","""window.v144PrimaryHold=held=>{
+  const st=scoped();if(!st)return false;
+  if(!!st.manual!==!!held){st.manual=!!held;st.seq++;paint(st);announce(st);}
+  return true;
+ };
+ window.v144TrackPreference=track=>{
+  const st=scoped();return st?.tracks.has(track)?st.tracks.get(track):track.enabled;
+ };
+ window.v124SystemInterrupt=nativeState;""")
+# The original destructive option remains explicit, not the default answer.
+rep("const owner=me?.id;if(!owner||c.callee_id!==owner||c.status!=='ringing'||!f1097Fresh(c)||f1119Pending(c.id)||f1058Blocked(c.caller_id,c.conversation_id)||!activeCall?.accepted||activeCall.id===c.id)return false;",
+    "const owner=me?.id;if(window.v144HasSecond?.()||window.f1081Conference?.state||!owner||c.callee_id!==owner||c.status!=='ringing'||!f1097Fresh(c)||f1119Pending(c.id)||f1058Blocked(c.caller_id,c.conversation_id)||!activeCall?.accepted||activeCall.id===c.id)return false;")
+rep("Another call is in progress. Decline to keep it, or end it and answer.",
+    "First call is active. Swipe up or tap to hold and answer, merge, or decline.")
+rep("for(const [label,color,accept] of [['Decline','#d52c40',false],['End & Accept','#15964d',true]]){",
+    "for(const [label,color,accept] of [['Hold & Accept','#15964d','hold'],['Merge & Accept','#236e9e','merge'],['Decline','#d52c40',false],['End & Accept','#59626a',true]]){")
+rep("b.onclick=()=>void v65WaitingChoose(c,accept,buttons,note);buttons.append(b);",
+    "window.v144Swipe(b,()=>void v65WaitingChoose(c,accept,buttons,note));buttons.append(b);")
+rep("  // Explicit consent to end current call, not a silent replacement or hold.",
+    """  if(accept==='hold'||accept==='merge'){
+   note.textContent='Connecting second call. First call stays connected.';
+   await window.v144AcceptWaiting(fresh);
+   v65WaitingClose();
+   if(accept==='merge')void window.v144RequestMerge();
+   return;
+  }
+  // Explicit consent to end current call, not a silent replacement or hold.""")
+rep("const owner=me?.id;if(!owner||!activeCall?.accepted||document.hidden||v65WaitingBusy||v65WaitingDecision)return;",
+    "const owner=me?.id;if(window.v144HasSecond?.()||window.f1081Conference?.state||!owner||!activeCall?.accepted||document.hidden||v65WaitingBusy||v65WaitingDecision)return;")
+# Keep secondary media and primary state isolated from ordinary incoming polling.
+rep("async function f1092CheckIncoming(candidate=null){",
+    "async function f1092CheckIncoming(candidate=null){if(window.v144HasSecond?.())return;")
+# Preserve original enabled preferences when cloning held tracks for conference.
+rep("const c=t.clone();c.enabled=t.enabled;return c;",
+    "const c=t.clone();c.enabled=window.v144TrackPreference?.(t)??t.enabled;return c;")
+rep("async function start(kind,group,source,targets,owner){",
+    "async function start(kind,group,source,targets,owner,secondary=null){")
+rep("try{stream=await getMedia(kind,source);const config=",
+    "try{stream=secondary?await window.v144ConferenceMedia(kind):await getMedia(kind,source);const config=")
+rep("source_call:source?.id||null,targets});",
+    "source_call:source?.id||null,secondary_call:secondary?.id||null,targets});")
+rep("openRoom(r,stream,config,owner);stream=null;",
+    "openRoom(r,stream,config,owner);if(secondary&&conf){conf.v144Secondary=secondary;conf.v144SecondaryDone=false;}stream=null;")
+rep("audio.muted=s.sourcePeer===id&&activeCall?.id===s.source;",
+    "audio.muted=s.sourcePeer===id&&activeCall?.id===s.source||s.v144Secondary?.otherUserId===id&&!s.v144SecondaryDone;")
+rep("async function handoff(s,id,p){",
+    """async function handoff(s,id,p){
+ if(s.v144Secondary?.otherUserId===id&&!s.v144SecondaryDone&&live(s)&&p.pc.connectionState==='connected'){
+  try{
+   const stats=await p.pc.getStats();let incoming=false;
+   stats.forEach(x=>{if(x.type==='inbound-rtp'&&(x.kind==='audio'||x.mediaType==='audio')&&x.packetsReceived>0)incoming=true;});
+   if(incoming&&live(s)&&!s.v144SecondaryDone){
+    s.v144SecondaryDone=true;p.audio.muted=false;window.v144ConferenceHandoff?.(s.v144Secondary.id);
+    p.audio.play().catch(()=>{});
+   }
+  }catch(_){}
+  return;
+ }
+""")
+rep("if(activeCall?.id!==s.source&&p.audio.muted){",
+    "if(activeCall?.id!==s.source&&p.audio.muted&&!(s.v144Secondary?.otherUserId===id&&!s.v144SecondaryDone)){")
+rep("if(conf===s)conf=null;clearInterval(s.poll);",
+    "if(conf===s)conf=null;window.v144ConferenceEnded?.(s);clearInterval(s.poll);")
+rep("window.f1081Conference={get state(){return conf;},get ready(){return true;}};",
+    """window.f1081Conference={get state(){return conf;},get ready(){return true;}};
+ window.v144MergeDirect=async secondary=>{
+  if(!activeCall?.accepted||!secondary?.id||conf||starting)throw Error('Both calls must be active.');
+  const kind=activeCall.callType==='video'||secondary.callType==='video'?'video':'audio';
+  await start(kind,null,{...activeCall},[],me.id,secondary);
+ };""")
+# Secondary call has its own peer and signalling. It never assigns activeCall,
+# peer, localStream, the primary signal channel, or its call cleanup globals.
+v144_js=r"""
+(()=>{
+ let second=null,choiceBusy=false;
+ const $id=id=>document.getElementById(id);
+ const live=s=>!!s&&second===s&&me?.id===s.owner&&!s.closed;
+ const primary=s=>activeCall?.id===s.firstId&&activeCall.accepted;
+ const room=()=>window.f1081Conference?.state;
+ const callName=id=>{const x=cachedDirectory.find(v=>v.user_id===id);return x?.display_name||x?.public_name||x?.username||'LUMZA caller';};
+ const locked=()=>window.LUMZAAndroid?.isBiometricLockEnabled?.()&&!window.LUMZAAndroid?.isBiometricUnlocked?.();
+ function button(text,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b;}
+ window.v144Swipe=(b,fn)=>{
+  let down=null,swiped=false;b.style.touchAction='none';
+  b.addEventListener('pointerdown',e=>{if(b.disabled)return;down={y:e.clientY,id:e.pointerId};try{b.setPointerCapture(e.pointerId);}catch(_){}});
+  b.addEventListener('pointermove',e=>{if(down?.id===e.pointerId)b.style.transform='translateY(-'+Math.max(0,Math.min(64,down.y-e.clientY))+'px)';});
+  b.addEventListener('pointerup',e=>{if(down?.id!==e.pointerId)return;const yes=down.y-e.clientY>=36;down=null;b.style.transform='';if(yes&&!b.disabled){swiped=true;fn();setTimeout(()=>swiped=false,600);}});
+  b.addEventListener('pointercancel',()=>{down=null;b.style.transform='';});
+  b.onclick=()=>{if(swiped){swiped=false;return;}if(!b.disabled)fn();};
+ };
+ async function signal(s,type,payload){
+  if(!live(s))return;const row={id:crypto.randomUUID(),call_id:s.id,sender_id:s.owner,recipient_id:s.otherUserId,signal_type:type,payload};
+  for(let i=0;i<3&&live(s);i++){
+   let err;try{({error:err}=await sb.from('lumza_call_signals').insert(row).abortSignal(AbortSignal.timeout(5000)));}catch(e){err=e;}
+   if(!err||err.code==='23505')return;
+   if(i===2||!v29Transient(err))throw err;
+   await new Promise(resolve=>setTimeout(resolve,300*(i+1)));
+  }
+ }
+ function effective(s){return s.manual||s.remoteHold||s.systemHold;}
+ function applyMedia(s){
+  if(!live(s))return;const hold=effective(s);
+  for(const t of s.stream?.getTracks()||[])t.enabled=!hold&&s.preferences.get(t)!==false;
+  if(s.audio){s.audio.muted=!!hold;if(!hold)s.audio.play().catch(()=>{});}
+  paint(s);
+ }
+ function localHold(s,held){
+  if(!live(s))return;const before=s.manual||s.systemHold;s.manual=!!held;applyMedia(s);
+  if(before!==(s.manual||s.systemHold))announce(s);
+ }
+ function announce(s){
+  if(!live(s)||!s.accepted)return;
+  const seq=++s.seq,held=!!(s.manual||s.systemHold);
+  void signal(s,'offer',{v124SystemHold:true,held,seq}).catch(()=>{if(live(s)&&s.seq===seq)setTimeout(()=>{if(live(s)&&s.seq===seq)announce(s);},1000);});
+ }
+ async function cloneMedia(source,kind,pref){
+  const tracks=[];
+  try{
+   for(const t of source?.getTracks()||[]){
+    if(t.readyState!=='live'||(t.kind==='video'&&kind!=='video'))continue;
+    const c=t.clone();c.enabled=pref(t);tracks.push(c);
+   }
+   if(!tracks.some(t=>t.kind==='audio')||kind==='video'&&!tracks.some(t=>t.kind==='video')){
+    const capture=await v19Deadline(navigator.mediaDevices.getUserMedia({audio:!tracks.some(t=>t.kind==='audio')?{echoCancellation:true,noiseSuppression:true,autoGainControl:true}:false,video:kind==='video'&&!tracks.some(t=>t.kind==='video')?{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:24}}:false}),12000,'Camera or microphone timed out',late=>late.getTracks().forEach(t=>t.stop()));
+    tracks.push(...capture.getTracks());
+   }
+   return new MediaStream(tracks);
+  }catch(e){tracks.forEach(t=>t.stop());throw e;}
+ }
+ function build(s){
+  const root=document.createElement('section');root.id='v144Second';root.setAttribute('role','dialog');root.setAttribute('aria-label','Second call');
+  const h=document.createElement('h2');h.textContent=callName(s.otherUserId);
+  const status=document.createElement('p');status.setAttribute('role','status');s.status=status;
+  const remote=document.createElement('video'),local=document.createElement('video'),audio=document.createElement('audio');
+  for(const v of [remote,local]){v.autoplay=true;v.playsInline=true;v.muted=true;}
+  remote.className='v144Remote';remote.srcObject=s.incoming;local.className='v144Local';local.srcObject=s.stream;
+  audio.autoplay=true;audio.playsInline=true;audio.srcObject=s.incoming;s.audio=audio;
+  const previews=document.createElement('div');previews.className='v144Previews';previews.append(remote,local);previews.hidden=s.callType!=='video';
+  const controls=document.createElement('div');controls.className='v144Controls';
+  const swap=button('Swap call',()=>swapCalls(s)),merge=button('Merge conference',()=>void requestMerge());
+  const mic=button('Mute',()=>toggle(s,'audio')),cam=button('Camera Off',()=>cameraMenu(s)),end=button('End current call',()=>void closeSecond(s,true));
+  end.className='v144Red';cam.hidden=s.callType!=='video';controls.append(swap,merge,mic,cam,end);
+  const banner=document.createElement('section');banner.id='v144HeldBanner';const label=document.createElement('span');label.textContent='Second call on hold';
+  const back=button('Swap',()=>swapCalls(s)),join=button('Merge',()=>void requestMerge()),endHeld=button('End held',()=>void closeSecond(s,true));endHeld.className='v144Red';
+  banner.append(label,back,join,endHeld);root.append(h,status,previews,audio,controls);document.body.append(root,banner);
+  Object.assign(s,{root,banner,swap,merge,mic,cam,remote,local,previews});paint(s);
+ }
+ function paint(s){
+  if(!live(s)||!s.root)return;
+  const inRoom=!!room(),hasPrimary=!!primary(s);
+  s.root.hidden=inRoom||s.selected==='first';
+  s.banner.hidden=inRoom||s.selected!=='first'||!hasPrimary;
+  const connected=s.pc?.connectionState==='connected'||['connected','completed'].includes(s.pc?.iceConnectionState);
+  s.status.textContent=effective(s)?'On hold':connected?'Connected':s.accepted?'Connecting / reconnecting…':'Answering…';
+  s.swap.hidden=!hasPrimary;s.merge.hidden=!hasPrimary;s.swap.disabled=!s.accepted||s.merging;s.merge.disabled=!s.accepted||s.merging;
+  s.mic.disabled=effective(s);s.cam.disabled=effective(s);
+  const on=kind=>s.stream?.getTracks().some(t=>t.kind===kind&&s.preferences.get(t)!==false);
+  s.mic.textContent=on('audio')?'Mute':'Unmute';s.cam.textContent=on('video')?'Camera Off':'Camera On';
+  s.local.hidden=!on('video')||effective(s);
+ }
+ function toggle(s,kind){
+  if(!live(s)||effective(s))return;
+  const tracks=s.stream.getTracks().filter(t=>t.kind===kind),on=tracks.some(t=>s.preferences.get(t)!==false);
+  for(const t of tracks)s.preferences.set(t,!on);applyMedia(s);
+ }
+ function cameraMenu(s){
+  if(!live(s)||effective(s))return;
+  const d=document.createElement('dialog');d.className='v144CameraChoice';
+  const label=s.stream.getVideoTracks().some(t=>s.preferences.get(t)!==false)?'Camera Off':'Camera On';
+  const action=button(label,()=>{if(live(s)&&!effective(s))toggle(s,'video');d.close();});
+  d.append(action,button('Cancel',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ }
+ function swapCalls(s){
+  if(!live(s)||!s.accepted||!primary(s)||s.merging||room())return;
+  if(s.selected==='second'){
+   localHold(s,true);
+   window.v144PrimaryHold(false);s.selected='first';
+  }else{
+   if(!window.v144PrimaryHold(true))return;
+   s.selected='second';localHold(s,false);
+  }
+  paint(s);
+ }
+ async function closeSecond(s,notify,merged=false){
+  if(!live(s))return;
+  if(notify){f1119Queue(s,'ended',true);void f1119Flush();}
+  s.closed=true;second=null;clearInterval(s.poll);
+  if(s.channel)try{void sb.removeChannel(s.channel);}catch(_){}
+  try{s.pc?.close();}catch(_){}
+  s.stream?.getTracks().forEach(t=>t.stop());s.incoming?.getTracks().forEach(t=>t.stop());
+  if(s.audio)s.audio.srcObject=null;s.root?.remove();s.banner?.remove();
+  if(primary(s)&&!merged)window.v144PrimaryHold(false);
+  else if(!activeCall&&!room()){try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,'');}catch(_){}}
+ }
+ function enqueue(s,sig){
+  if(!live(s)||!sig||sig.call_id!==s.id||sig.recipient_id!==s.owner||sig.sender_id!==s.otherUserId||s.seen.has(sig.id))return;
+  s.seen.add(sig.id);
+  s.chain=s.chain.catch(()=>{}).then(async()=>{
+   if(!live(s))return;const p=sig.payload||{};
+   if(['hangup','reject'].includes(sig.signal_type)){await closeSecond(s,false,!!room());return;}
+   if(p.v124SystemHold===true&&typeof p.held==='boolean'&&Number.isSafeInteger(p.seq)&&p.seq>s.remoteSeq){s.remoteSeq=p.seq;s.remoteHold=p.held;applyMedia(s);return;}
+   if(sig.signal_type==='ice'&&p.candidate){if(!s.pc?.remoteDescription){s.ice.push(p.candidate);return;}try{await s.pc.addIceCandidate(p.candidate);}catch(_){if(s.ice.length<512)s.ice.push(p.candidate);}return;}
+   if(p.f1076==='restart-offer'&&p.description?.type==='offer'&&typeof p.token==='string'&&s.pc.signalingState==='stable'){
+    if(p.relayOnly&&s.pc.getConfiguration().iceServers?.length)s.pc.setConfiguration({...s.pc.getConfiguration(),iceTransportPolicy:'relay'});
+    else if(p.fallback)s.pc.setConfiguration({...s.pc.getConfiguration(),iceTransportPolicy:'all'});
+    await s.pc.setRemoteDescription(p.description);await drain(s);
+    await s.pc.setLocalDescription(await s.pc.createAnswer());
+    await signal(s,'answer',{f1076:'restart-answer',token:p.token,description:s.pc.localDescription.toJSON()});
+   }
+  }).catch(e=>console.warn('Waiting-call signal:',e.message));
+ }
+ async function drain(s){
+  if(!s.pc?.remoteDescription)return;
+  for(const c of s.ice.splice(0))try{await s.pc.addIceCandidate(c);}catch(_){if(s.ice.length<512)s.ice.push(c);}
+ }
+ async function poll(s){
+  if(!live(s)||s.polling)return;s.polling=true;
+  try{
+   const [row,signals]=await Promise.all([v29ReadCall(s.id),sb.from('lumza_call_signals').select('*').eq('call_id',s.id).eq('recipient_id',s.owner).limit(512).abortSignal(AbortSignal.timeout(4500))]);
+   if(!live(s))return;
+   if(!row.error&&row.data&&['ended','missed','rejected'].includes(row.data.status)){await closeSecond(s,false,!!room());return;}
+   if(!signals.error)for(const x of signals.data||[])enqueue(s,x);
+   const pc=s.pc;
+   if(s.accepted&&!effective(s)&&pc&&['failed','disconnected'].includes(pc.connectionState)&&Date.now()-s.lastRestart>10000){s.lastRestart=Date.now();void signal(s,'offer',{f1076:'restart-request',token:crypto.randomUUID()}).catch(()=>{});}
+  }catch(_){}finally{s.polling=false;}
+ }
+ function tick(s){
+  if(!live(s)){if(second===s){s.closed=true;second=null;clearInterval(s.poll);try{s.pc?.close();}catch(_){}if(s.channel)try{void sb.removeChannel(s.channel);}catch(_){}s.stream?.getTracks().forEach(t=>t.stop());s.root?.remove();s.banner?.remove();}return;}
+  if(!primary(s)&&!room()&&!s.sole){s.sole=true;s.selected='second';localHold(s,false);try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,s.callType);}catch(_){}}
+  if(!room()){
+   try{const native=window.LUMZAAndroid?.v124TelephoneBusy?.(s.owner);if(native==='hold'||native==='idle'){const before=s.manual||s.systemHold;s.systemHold=native==='hold';if(before!==(s.manual||s.systemHold))announce(s);applyMedia(s);}}catch(_){}
+  }
+  paint(s);void poll(s);
+ }
+ window.v144HasSecond=()=>!!second;
+ window.v144AcceptWaiting=async c=>{
+  if(second||choiceBusy||!activeCall?.accepted||!peer||!localStream||locked()||room())throw Error('First call is not ready.');
+  const owner=me.id,firstId=activeCall.id;
+  const s={id:c.id,otherUserId:c.caller_id,callType:c.call_type,firstId,owner,selected:'second',preferences:new Map(),incoming:new MediaStream(),ice:[],seen:new Set(),chain:Promise.resolve(),manual:false,remoteHold:false,systemHold:false,seq:0,remoteSeq:0,accepted:false,closed:false,lastRestart:0};
+  choiceBusy=true;second=s;
+  try{
+   const current=()=>live(s)&&primary(s)&&!locked();
+   const config=peer.getConfiguration();
+   if(c.call_type==='video'&&activeCall.callType!=='video')await v58PrepareCallMedia(owner,'video',f1055Attempt,true);
+   s.stream=await cloneMedia(localStream,c.call_type,t=>window.v144TrackPreference?.(t)??t.enabled);
+   if(!current())throw Error('First call changed.');
+   if(c.call_type==='video'&&activeCall.callType!=='video')await v58PrepareCallMedia(owner,'video',f1055Attempt,false);
+   for(const t of s.stream.getTracks()){s.preferences.set(t,t.enabled);t.enabled=false;}
+   s.pc=new RTCPeerConnection(config);const pc=s.pc;
+   for(const t of s.stream.getTracks())pc.addTrack(t,s.stream);
+   f1090TunePeer(pc);
+   pc.ontrack=e=>{if(!live(s))return;if(!s.incoming.getTracks().some(t=>t.id===e.track.id))s.incoming.addTrack(e.track);applyMedia(s);};
+   pc.onicecandidate=e=>{if(e.candidate&&live(s))void signal(s,'ice',{candidate:e.candidate.toJSON()}).catch(()=>{});};
+   pc.onconnectionstatechange=()=>paint(s);pc.oniceconnectionstatechange=()=>paint(s);
+   await pc.setRemoteDescription(c.offer);
+   for(const t of pc.getTransceivers())if(t.receiver.track.kind==='video'&&!t.sender.track)t.direction='sendrecv';
+   await pc.setLocalDescription(await pc.createAnswer());
+   if(!current()||!window.v144PrimaryHold(true))throw Error('First call changed.');
+   for(const t of s.stream.getTracks())t.enabled=s.preferences.get(t)!==false;
+   const accepted=await v29AcceptCall(s.id,pc.localDescription.toJSON(),current);
+   if(!accepted||!current())throw Error('Second call is no longer available.');
+   s.accepted=true;build(s);
+   s.channel=sb.channel('lumza-waiting-'+s.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'lumza_call_signals',filter:'call_id=eq.'+s.id},e=>enqueue(s,e.new))
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'lumza_calls',filter:'id=eq.'+s.id},e=>{if(live(s)&&['ended','missed','rejected'].includes(e.new.status))void closeSecond(s,false,!!room());}).subscribe(()=>void poll(s));
+   s.poll=setInterval(()=>tick(s),1000);tick(s);
+  }catch(e){if(live(s))await closeSecond(s,!!s.accepted);throw e;}
+  finally{choiceBusy=false;}
+ };
+ window.v144ConferenceMedia=async kind=>{
+  const s=second;if(!live(s))throw Error('Second call unavailable.');
+  return s.selected==='first'&&primary(s)?cloneMedia(localStream,kind,t=>window.v144TrackPreference?.(t)??t.enabled):cloneMedia(s.stream,kind,t=>s.preferences.get(t)!==false);
+ };
+ async function requestMerge(){
+  const s=second;if(!live(s)||!s.accepted||!primary(s)||s.merging||room())return;
+  s.merging=true;paint(s);
+  try{await window.v144MergeDirect({id:s.id,otherUserId:s.otherUserId,callType:s.callType});}
+  catch(e){if(live(s))v29Notice(e.message||'Merge failed. Both calls are still available.');}
+  finally{if(live(s)){s.merging=false;paint(s);}}
+ }
+ window.v144RequestMerge=requestMerge;
+ window.v144ConferenceHandoff=id=>{if(second?.id===id)void closeSecond(second,true,true);};
+ window.v144ConferenceEnded=s=>{if(second){paint(second);return;}if(s.v144Secondary&&activeCall?.id===s.source)window.v144PrimaryHold(false);};
+ const oldStart=startCall;startCall=function(kind){if(second){v29Notice('Use Merge or end the second call first.');return;}return oldStart(kind);};
+ const oldIncoming=showIncomingCall;showIncomingCall=function(c){if(second)return;return oldIncoming(c);};
+ const oldBack=window.f62NativeBack;window.f62NativeBack=()=>{if(second&&!room()){if(second.selected==='second'&&primary(second)){swapCalls(second);return true;}if(second.selected==='second')return true;}return oldBack?.()||false;};
+})();
+"""
+s+='''
+<style id="v144WaitingStyle">
+#v65WaitingPage button{min-width:135px!important;touch-action:none}
+#v144Second,#v144HeldBanner{position:fixed;box-sizing:border-box;background:#101b21;color:#fff;z-index:2147483000}
+#v144Second[hidden],#v144HeldBanner[hidden],#v144Second [hidden]{display:none!important}
+#v144Second{inset:0;padding:calc(env(safe-area-inset-top) + 16px) 12px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center;overflow:auto}
+#v144Second h2,#v144Second p{margin:0}
+#v144Second .v144Previews{position:relative;flex:1;min-height:140px;max-height:65vh;background:#080d10;border-radius:12px;overflow:hidden}
+#v144Second .v144Remote{height:100%;width:100%;object-fit:contain}
+#v144Second .v144Local{position:absolute;right:8px;top:8px;width:28%;max-height:35%;object-fit:cover;transform:scaleX(-1);border:2px solid #d4af37;border-radius:10px}
+#v144Second .v144Controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#v144Second button,#v144HeldBanner button,.v144CameraChoice button{border:0;border-radius:12px;padding:12px 14px;background:#216b42;color:#fff;font-weight:700;font-size:14px}
+#v144Second .v144Red,#v144HeldBanner .v144Red{background:#a52635}
+#v144Second button:disabled{opacity:.45}
+#v144HeldBanner{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 88px);border:1px solid #547268;border-radius:12px;padding:8px;display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap}
+#v144HeldBanner span{font-size:12px}#v144HeldBanner button{padding:9px}
+.v144CameraChoice{background:#202832;color:white;border:1px solid #536171;border-radius:12px;padding:14px}.v144CameraChoice button{display:block;width:100%;margin:6px 0}
+</style>
+<script id="v144WaitingScript">'''+v144_js+'</script>'
+subprocess.run(['node','--check'],input=v144_js.encode(),check=True)
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(x in raw for x in ('window.v144PrimaryHold','function v65WaitingShow','window.v144MergeDirect')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.204"')==1
+g.write_text(t.replace('versionName = "1.2.204"','versionName = "1.2.205"'))
+print('V144: hold/accept, swap two independent direct calls, explicit merge, swipe controls',flush=True)
