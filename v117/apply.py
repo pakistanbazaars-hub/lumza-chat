@@ -3318,3 +3318,227 @@ t=g.read_text()
 assert t.count('versionName = "1.2.209"')==1
 g.write_text(t.replace('versionName = "1.2.209"','versionName = "1.2.217"'))
 print('V156: exact 1.2.209 base with bounded login and call checks, automatic video acknowledgement',flush=True)
+
+
+
+# V157: full-page forwarding and Android share recipient selection only.
+# Retain normal send pipeline, privacy checks, local cache rules and signing.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("bar.append(v93Destructive('Delete',confirmDelete));v93Schedule();",
+    """const forward=button('Forward ➜',()=>{if(busy||pickScope!==scope())return;const rows=[...picks.keys()].map(id=>q('messages').querySelector('[data-msg="'+id+'"]')?.v34Row);if(window.v157Forward?.(rows))clear();});forward.setAttribute('aria-label','Forward selected messages');bar.append(forward,v93Destructive('Delete',confirmDelete));v93Schedule();""")
+# A forwarded text must never be interpreted as a message unlock code.
+rep("if(ctx&&state==='enabled'&&!opened){\n  if(busy)return false;",
+    """if(ctx&&state==='enabled'&&!opened){
+  if(window.v157Sending?.owner===me?.id&&window.v157Sending?.cid===activeConversation){feedback='Unlock this chat before forwarding.';paint();return false;}
+  if(busy)return false;""")
+a=s.index('<script id="v126-full-page-share">')
+b=s.index('</script>',a)+len('</script>')
+original=s[a:b]
+assert original.count('window.v89CheckNativeShare')==1
+v157_js=r"""
+(()=>{
+ const bridge=window.LUMZAAndroid,input=$('messageInput');
+ let job=null,seen='',working=false;
+ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
+ const btn=(label,fn,cls)=>{const b=el('button',label,cls);b.type='button';b.onclick=fn;return b;};
+ const draftBusy=()=>!!selectedMedia||!!input.value.trim()||!!v34CurrentReply(activeConversation,me?.id)||$('f50photo')?.hidden===false;
+ const scope=j=>job===j&&me?.id===j.owner&&!activeCall&&!window.v46Hidden?.()&&window.f1157PrivacyKnown?.()!==false;
+ const toast=t=>{try{f1013Toast(t);}catch(_){}};
+ function nativeClear(j){if(j.native)try{bridge?.f1092ClearShare(j.owner,j.native.token);}catch(_){}}
+ function discard(j,clear=true){if(job!==j)return;job=null;working=false;j.files.clear();if(clear)nativeClear(j);if(j.page.open)j.page.close();j.page.remove();}
+ function allowed(t,owner){
+  if(!owner||owner!==me?.id||window.f1157PrivacyKnown?.()===false)return false;
+  const cid=t.group?.id||chatOrderCache.byPeer[t.user.user_id],pref=chatOrderCache.preferences?.[cid];
+  if(pref?.is_locked||pref?.is_archived)return false;
+  if(t.group)return !chatDeleted(cid)&&!window.f76IsHidden?.(null,t.group);
+  const uid=t.user.user_id;
+  if(!f55Uuid(uid)||uid===owner||window.f76IsHidden?.(t.user,null)||f1058Blocked(uid,cid))return false;
+  try{if(JSON.parse(localStorage.getItem(localKey('locked_chats'))||'[]').includes(uid))return false;}catch(_){return false;}
+  return true;
+ }
+ function contacts(j){
+  const list=[];
+  for(const u of cachedDirectory||[]){const t={key:'u:'+u.user_id,user:u,group:null};if(allowed(t,j.owner)){const x=f1039Identity(u);t.name=x.name||publicLabel(u);t.number=x.number||'';list.push(t);}}
+  for(const g of Object.values(chatOrderCache.byConversation||{})){if(g.conversation_type!=='group'||!f55Uuid(g.id))continue;const t={key:'g:'+g.id,user:{user_id:'group:'+g.id,group:true,group_name:g.group_name},group:g,name:g.group_name||'LUMZA Group',number:''};if(allowed(t,j.owner))list.push(t);}
+  return list.sort((a,b)=>a.name.localeCompare(b.name));
+ }
+ function paint(j){
+  if(!scope(j)||working)return;
+  const all=contacts(j),query=j.search.value.trim().toLowerCase(),available=new Set(all.map(t=>t.key));
+  for(const key of j.chosen.keys())if(!available.has(key))j.chosen.delete(key);
+  j.list.replaceChildren();
+  for(const t of all){
+   if(query&&!((t.name+' '+t.number).toLowerCase().includes(query)))continue;
+   const picked=j.chosen.has(t.key),b=btn('',()=>{
+    if(!scope(j)||working)return;
+    if(j.chosen.has(t.key))j.chosen.delete(t.key);else if(j.chosen.size<10)j.chosen.set(t.key,t);else{toast('Select up to 10 chats.');return;}
+    paint(j);
+   },'v157Contact');
+   b.setAttribute('aria-pressed',String(picked));const avatar=el('span',t.group?'G':Array.from(t.name||'?')[0]?.toUpperCase(),'v157Avatar');
+   const label=el('span',null,'v157Identity');label.append(el('strong',t.name));if(t.number)label.append(el('small',t.number));
+   b.append(avatar,label,el('span',picked?'✓':'','v157Check'+(picked?' on':'')));j.list.append(b);
+  }
+  if(!j.list.children.length)j.list.append(el('p','No available chats.','v157Empty'));
+  j.count.textContent=j.chosen.size+' selected · '+j.items.length+' item(s)';
+  j.send.disabled=!j.chosen.size;
+ }
+ function sourceAllowed(j,m){
+  return !!(m&&f55Uuid(m.id)&&m.conversation_id===j.source&&!m.deleted_for_everyone&&!m.v34_timer_notice&&!m.expires_at&&!f1013Hidden(m,j.owner)&&f1121Eligible(j.source,j.owner)&&!window.v57SpecialNoPreview?.(j.source,j.owner)&&(!m.media_url||v31Allowed(j.owner,m)));
+ }
+ async function boundedBlob(response,limit){
+  if(!response.ok||Number(response.headers.get('content-length'))>limit)throw Error('Attachment unavailable or too large.');
+  if(!response.body?.getReader){const b=await response.blob();if(!b.size||b.size>limit)throw Error('Attachment unavailable or too large.');return b;}
+  const reader=response.body.getReader();let size=0;const parts=[];
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('Attachment too large.');}parts.push(value);}}finally{reader.releaseLock();}
+  if(!size)throw Error('Attachment empty.');return new Blob(parts);
+ }
+ async function prepare(j,item){
+  if(!item.file&&!item.row?.media_url)return null;
+  if(j.files.has(item.key))return j.files.get(item.key);
+  if(!scope(j))throw Error('Account changed.');
+  let blob,name,type;
+  if(item.file){
+   const f=item.file;if(f.size>50*1024*1024)throw Error('Shared files must be 50 MB or smaller.');
+   const response=await fetch('/lumza-share/'+encodeURIComponent(j.native.token)+'/'+f.index,{cache:'no-store',signal:AbortSignal.timeout(120000)});
+   blob=await boundedBlob(response,50*1024*1024);name=f.name;type=f.type;
+  }else{
+   const m=item.row;if(!sourceAllowed(j,m))throw Error('Original message is no longer available.');
+   name=m.media_name||String(m.media_url).split('/').pop()||'Attachment';type=m.media_type||'application/octet-stream';
+   const limit=f1090IsDocument({type})?50*1024*1024:100*1024*1024;
+   blob=await v31Get(j.owner,m);
+   if(!blob){
+    const {data,error}=await v19Deadline(sb.storage.from('lumza-media').createSignedUrl(m.media_url,300),10000,'Attachment connection timed out.');
+    if(error||!data?.signedUrl)throw Error('Original attachment unavailable.');
+    blob=await boundedBlob(await fetch(data.signedUrl,{cache:'no-store',signal:AbortSignal.timeout(120000)}),limit);
+   }
+   if(!sourceAllowed(j,m)||!blob.size||blob.size>limit)throw Error('Original attachment unavailable.');
+  }
+  if(!scope(j))throw Error('Account changed.');
+  const file=new File([blob],String(name||'Attachment'),{type:type||'application/octet-stream'});
+  // Keep a bounded in-memory copy to avoid a second source download when
+  // the same attachment is forwarded to more than one recipient.
+  let used=0;for(const f of j.files.values())used+=f.size;
+  if(used+file.size<=100*1024*1024)j.files.set(item.key,file);
+  return file;
+ }
+ async function run(j){
+  if(!scope(j)||working||!j.chosen.size)return;
+  if(draftBusy()){toast('Send or clear the existing draft first.');return;}
+  if(j.source&&(activeConversation!==j.source||!j.items.every(i=>sourceAllowed(j,i.row))||(!activeUser?.group&&!window.v132CodeKnownOff?.(j.source,j.owner)))){toast('Original chat is protected or unavailable.');return;}
+  const targets=[...j.chosen.values()],items=j.items.slice(),note=j.note.value.trim();
+  if(note)items.push({key:'note',text:note});
+  working=true;j.send.disabled=j.back.disabled=j.search.disabled=j.note.disabled=true;
+  let submitted=0,attempted=false;
+  try{
+   // Retrieve source files before leaving their chat when practical.
+   for(const i of items){if(!scope(j))throw Error('Account changed.');if(i.file||i.row?.media_url){j.count.textContent='Preparing attachment…';await prepare(j,i);}}
+   for(const t of targets){
+    if(!scope(j)||!allowed(t,j.owner))throw Error('A selected chat is unavailable.');
+    if(draftBusy())throw Error('An unsent draft is present.');
+    if(!t.group&&!await v19Deadline(f1009CanContact(t.user.user_id),10000,'Contact check timed out.'))throw Error('A selected contact is unavailable.');
+    if(!scope(j))throw Error('Account changed.');
+    if(!chatHistoryOpen||activeUser?.user_id!==t.user.user_id||!activeConversation){
+     j.count.textContent='Opening '+t.name+'…';await openChat(t.user,t.group);
+    }
+    if(!scope(j)||!chatHistoryOpen||activeUser?.user_id!==t.user.user_id||!activeConversation||(t.group&&activeConversation!==t.group.id))throw Error('Could not open selected chat.');
+    const cid=activeConversation;
+    for(const i of items){
+     if(!scope(j)||activeConversation!==cid||activeUser?.user_id!==t.user.user_id||draftBusy())throw Error('Chat changed or draft is occupied.');
+     if(i.row&&!sourceAllowed(j,i.row))throw Error('Original message is no longer available.');
+     j.count.textContent='Sending '+(submitted+1)+' / '+(targets.length*items.length)+'…';
+     const file=await prepare(j,i);
+     if(!scope(j)||activeConversation!==cid||activeUser?.user_id!==t.user.user_id||draftBusy())throw Error('Chat changed or draft is occupied.');
+     if(file){selectMedia(file);if(!selectedMedia)throw Error('Attachment could not be prepared.');}
+     input.value=i.text||'';input.dispatchEvent(new Event('input',{bubbles:true}));
+     if(!file&&!input.value.trim())throw Error('Empty message.');
+     attempted=true;window.v157Sending={owner:j.owner,cid};
+     let result;
+     try{result=await sendMessage();}finally{window.v157Sending=null;}
+     if(result!==true)throw Error('Send not confirmed. Check the open chat before retrying.');
+     ++submitted;
+    }
+   }
+   if(scope(j)){discard(j);toast(submitted+' message(s) submitted. Check chat ticks for delivery.');}
+   else discard(j,false);
+  }catch(e){
+   if(job!==j)return;
+   if(attempted||submitted||draftBusy()){
+    discard(j,!!j.native);toast(submitted+' submitted. '+(e.message||'Forward stopped.')+' Remaining items were not sent.');
+   }else if(scope(j)){working=false;j.back.disabled=j.search.disabled=j.note.disabled=false;j.send.disabled=!j.chosen.size;j.count.textContent=e.message||'Could not prepare share.';}
+   else discard(j,false);
+  }finally{window.v157Sending=null;if(job===j)working=false;}
+ }
+ function open(j){
+  if(job||!me?.id||activeCall||document.hidden||window.v46Hidden?.()||window.f1157PrivacyKnown?.()===false||document.querySelector('dialog[open]'))return false;
+  j.owner=me.id;j.chosen=new Map();j.files=new Map();
+  const d=el('dialog',null,'v157Page');j.page=d;
+  const head=el('header',null,'v157Head');j.back=btn('‹',()=>{if(!working)discard(j);},'v157Back');j.back.setAttribute('aria-label','Back');
+  head.append(j.back,el('strong',j.native?'Share to':'Forward to'));
+  j.search=el('input');j.search.placeholder='Search name or number';j.search.type='search';j.search.className='v157Search';j.search.oninput=()=>paint(j);
+  j.count=el('div',null,'v157Count');j.list=el('div',null,'v157List');const footer=el('footer',null,'v157Footer');j.note=el('input');j.note.placeholder='Add a message…';j.note.maxLength=4000;j.send=btn('➤',()=>void run(j),'v157Send');j.send.setAttribute('aria-label','Send to selected chats');j.send.disabled=true;
+  footer.append(j.note,j.send);d.append(head,j.search,j.count,j.list,footer);
+  d.addEventListener('cancel',e=>{e.preventDefault();if(!working)discard(j);});
+  d.addEventListener('close',()=>{if(job===j&&!working)discard(j);});
+  document.body.append(d);job=j;input.blur();d.showModal();paint(j);
+  void loadUsers().then(()=>{if(scope(j))paint(j);}).catch(()=>{});
+  return true;
+ }
+ window.v157Forward=rows=>{
+  if(!me?.id||!activeConversation||draftBusy()){toast('Send or clear your current draft first.');return false;}
+  if(!Array.isArray(rows)||!rows.length||rows.length>20){toast('Select up to 20 messages.');return false;}
+  const j={owner:me.id,source:activeConversation,items:[]};
+  if(!rows.every(m=>sourceAllowed(j,m))||(!activeUser?.group&&!window.v132CodeKnownOff?.(j.source,j.owner))){toast('Deleted, disappearing or protected messages cannot be forwarded.');return false;}
+  j.items=rows.slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))).map(m=>({key:m.id,row:{...m},text:m.body||''}));
+  return open(j);
+ };
+ function checkNative(){
+  if(job||!bridge?.f1092ShareMeta||!me?.id||activeCall||document.hidden||document.querySelector('dialog[open]')||draftBusy()||window.v46Hidden?.()||window.f1157PrivacyKnown?.()===false)return;
+  let share;try{const raw=bridge.f1092ShareMeta(me.id);if(raw)share=JSON.parse(raw);}catch(_){return;}
+  if(!share?.token||share.token===seen||!Array.isArray(share.files))return;
+  if(share.files.length>20){toast('Share up to 20 attachments at a time.');seen=share.token;try{bridge.f1092ClearShare(me.id,share.token);}catch(_){}return;}
+  if(chatHistoryOpen){closeChat(false);if(chatHistoryOpen)return;}
+  activateAppView('chatsView',false);hideChatActionMenu();
+  const items=share.files.map((f,i)=>({key:'native-'+i,file:f,text:i===0?share.text||'':''}));
+  if(!items.length&&share.text)items.push({key:'native-text',text:share.text});
+  if(!items.length){seen=share.token;try{bridge.f1092ClearShare(me.id,share.token);}catch(_){}return;}
+  if(open({native:share,items}))seen=share.token;
+ }
+ window.v89CheckNativeShare=()=>void checkNative();
+ setInterval(()=>{if(job&&!scope(job)&&!working)discard(job,false);if(!job)checkNative();},500);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNative();});
+})();
+"""
+# Replace old one-recipient/next-attachment UI, never append a second
+# Android share handler. Full-page recipient selection is shared by both paths.
+style=r"""<style id="v157ForwardStyle">
+dialog.v157Page{position:fixed!important;inset:0!important;margin:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;padding:0!important;border:0!important;border-radius:0!important;box-sizing:border-box;background:var(--panel,#101d24);color:var(--text,#fff);overflow:hidden}
+dialog.v157Page[open]{display:flex!important;flex-direction:column}
+.v157Head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #66747c55;font-size:19px}
+.v157Back{background:transparent;color:inherit;font-size:32px;border:0;min-width:40px;min-height:40px}
+.v157Search{margin:10px 12px 5px;padding:12px;border:0;border-radius:22px;background:var(--panel2,#26353d);color:inherit;font-size:15px}
+.v157Count{padding:8px 14px;color:#a9bfc7;font-size:13px;overflow-wrap:anywhere}
+.v157List{flex:1;min-height:0;overflow:auto}
+.v157Contact{display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid #66747c33;background:transparent;color:inherit;min-height:62px}
+.v157Avatar{width:42px;height:42px;border-radius:50%;background:#344750;color:#f1f5f5;display:grid;place-items:center;font-weight:700;flex:none}
+.v157Identity{display:flex;flex:1;min-width:0;flex-direction:column;overflow-wrap:anywhere;font-size:15px}
+.v157Identity small{font-size:12px;color:#a9bfc7}
+.v157Check{height:24px;width:24px;border:2px solid #798e96;border-radius:50%;display:grid;place-items:center;flex:none}
+.v157Check.on{background:#20bf65;border-color:#20bf65;color:#fff;font-weight:800}
+.v157Empty{padding:16px}
+.v157Footer{display:flex;gap:10px;align-items:center;padding:10px 12px max(10px,env(safe-area-inset-bottom));border-top:1px solid #66747c55}
+.v157Footer input{flex:1;min-width:0;background:var(--panel2,#26353d);color:inherit;border:0;border-radius:22px;padding:12px;font-size:15px}
+.v157Send{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:#20bf65;color:white;font-size:25px}
+.v157Send:disabled{opacity:.45}
+</style>"""
+s=s[:a]+style+'\n<script id="v157-full-page-share">'+v157_js+'</script>'+s[b:]
+assert s.count('window.v89CheckNativeShare=')==1
+assert 'v126ShareQueue' not in s
+subprocess.run(['node','--check'],input=v157_js.encode(),check=True)
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'window.v157Forward' in raw or 'window.v157Sending' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.217"')==1
+g.write_text(t.replace('versionName = "1.2.217"','versionName = "1.2.218"'))
+print('V157: full-page multi-recipient share and forwarding; existing send pipeline and private media rules retained',flush=True)
