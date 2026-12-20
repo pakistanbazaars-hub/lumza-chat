@@ -3325,69 +3325,25 @@ g.write_text(t.replace('versionName = "1.2.209"','versionName = "1.2.210"'))
 print('V149: bounded call and message connection operations; stale call cleanup; unchanged privacy and layout',flush=True)
 
 
-# V152: restore exact pre-regression 1.2.210 application code.
-# Only release metadata changes so Android can update in place.
+# V155: exact known-working 1.2.210 base, automatic video acknowledgement only.
+# No changes to startup, auth, audio transport, camera toggle, recording,
+# ordinary chat, permissions, UI styling, conference or signing.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+original=s
+a=s.index("case 'video-request':{",s.index('async function f1073Signal(p)'))
+b=s.index("case 'video-accept':",a)
+old=s[a:b]
+assert 'Video call request' in old and 'await v75StartBothVideo(call)' in old
+new="""case 'video-request':{if(!f1073Sender()){await f1073Send('video-decline',p.token);return;}if(!f1073VideoReady){f1073ShowVideo();$('callOverlay').classList.remove('f1073Swap');$('f1073Video').hidden=true;const camera=$('f1055Camera'),on=!!localStream?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled);camera.textContent=on?'Camera off':'Camera on';camera.setAttribute('aria-pressed',String(!on));}await f1073Send('video-accept',p.token);break;}
+"""
+rep(old,new)
+rep("f1073Status('Waiting for video acceptance…');","f1073Status('Starting video…');")
+assert s.replace(new,old,1).replace("f1073Status('Starting video…');","f1073Status('Waiting for video acceptance…');",1)==original
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'async function f1073Signal(p)' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
 t=g.read_text()
 assert t.count('versionName = "1.2.210"')==1
-g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.213"'))
-print('V152: exact 1.2.210 code recovery; version metadata only',flush=True)
-
-
-# V153: only remove the extra video acceptance during an accepted call.
-# Use the existing camera toggle and transport; do not alter startup,
-# ordinary messages, call setup, camera orientation or any other handler.
-p=Path('app/src/main/assets/index.html')
-s=p.read_text()
-a=s.index('async function f1073RequestVideo(){')
-b=s.index('\nfunction f1073Ask',a)
-old_request=s[a:b]
-assert 'Waiting for video acceptance' in old_request
-new_request="""async function f1073RequestVideo(){if(!f1055Connected||!activeCall||f1073VideoReady||window.v124Held?.())return;if(f1073Pending||f1073Incoming)return;if(!f1073Sender())return f1073Status('Video upgrade requires the updated app on both phones.');const call=activeCall.id,token=crypto.randomUUID();f1073Pending={token,call};try{await f1073Send('video-request',token,{directCamera:true});if(activeCall?.id!==call||!f1055Connected)return;await v75StartBothVideo(call);}catch(e){if(activeCall?.id===call)f1073Status(e.message||'Video connection unavailable. Audio continues.');}finally{if(f1073Pending?.token===token)f1073Pending=null;}}"""
-c=s.index("case 'video-request':{",b)
-d=s.index("case 'video-accept':",c)
-old_case=s[c:d]
-assert 'Video call request' in old_case
-new_case="""case 'video-request':{if(!f1073Sender())return;if(!f1073VideoReady){f1073ShowVideo();$('callOverlay').classList.remove('f1073Swap');$('f1073Video').hidden=true;const camera=$('f1055Camera'),on=!!localStream?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled);camera.textContent=on?'Camera off':'Camera on';camera.setAttribute('aria-pressed',String(!on));}if(!p.directCamera)await f1073Send('video-accept',p.token);break;}
-"""
-original=s
-rep(old_request,new_request)
-rep(old_case,new_case)
-assert s.replace(new_request,old_request,1).replace(new_case,old_case,1)==original
-for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if 'async function f1073RequestVideo' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
-p.write_text(s)
-t=g.read_text()
-assert t.count('versionName = "1.2.213"')==1
-g.write_text(t.replace('versionName = "1.2.213"','versionName = "1.2.214"'))
-print('V153: only video request sender and receiver handlers changed; all other HTML identical',flush=True)
-
-
-# V154: bound the two reproduced startup hangs. No camera, call, chat,
-# cached-account permissions, registration validation or signing changes.
-p=Path('app/src/main/assets/index.html')
-s=p.read_text()
-a=s.index('(async function restoreLumzaSession(){')
-b=s.index('\n})();',a)+len('\n})();')
-old=s[a:b]
-new=old.replace("show('startupCard',false);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);",
-"""const startup=$('startupCard');startup.style.display='';
- show('startupCard',!window.v25StartupOwner);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);
- const retryStartup=()=>{if(!window.v25StartupOwner){startup.querySelector('p').textContent='Connection unavailable. Your existing account is safe.';show('startupCard',true);}window.v25StartupFailure?.();};""")
-new=new.replace("const {data,error}=await sb.auth.getSession();","const {data,error}=await v19Deadline(sb.auth.getSession(),8000,'Session connection timed out');")
-new=new.replace("console.warn('Existing LUMZA session found, but app data could not finish loading:',e);",
-"""console.warn('Existing LUMZA session found, but app data could not finish loading:',e);
-    if(e?.message==='Registration check timed out'){retryStartup();return;}""")
-new=new.replace("console.warn('LUMZA session restore failed:',e);",
-"""console.warn('LUMZA session restore failed:',e);
-  if(e?.message==='Session connection timed out'){retryStartup();return;}""")
-assert new!=old and new.count('retryStartup();return;')==2
-s=s[:a]+new+s[b:]
-rep("const {data:ready,error:registrationError}=await sb.rpc('lumza_fix71_ready');",
-    "const {data:ready,error:registrationError}=await v19Deadline(sb.rpc('lumza_fix71_ready').abortSignal(AbortSignal.timeout(7500)),8000,'Registration check timed out');")
-for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if 'async function restoreLumzaSession' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
-p.write_text(s)
-t=g.read_text()
-assert t.count('versionName = "1.2.214"')==1
-g.write_text(t.replace('versionName = "1.2.214"','versionName = "1.2.215"'))
-print('V154: bounded startup auth and registration check; preserve all existing media and messaging code',flush=True)
+g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.216"'))
+print('V155: exact 1.2.210 base; automatic video acknowledgement, no receiver camera capture',flush=True)
