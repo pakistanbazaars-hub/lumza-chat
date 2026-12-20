@@ -3326,183 +3326,39 @@ print('V149: bounded call and message connection operations; stale call cleanup;
 
 
 
-# V150: independent camera control inside an already accepted one-to-one call.
-# Keep the original first-call acceptance, audio transport, layout, call waiting,
-# conference, recording consent, screen sharing and signing.
+
+# V151 recovery: restore the 1.2.210 call implementation byte-for-byte.
+# Only expose a bounded, non-destructive startup connection recovery.
 p=Path('app/src/main/assets/index.html')
 s=p.read_text()
-rep("const pc=peer;\n window.v146BindHold?.(pc,!activeCall,payload=>{",
-    "const pc=peer;\n window.v150Bind?.(pc,!activeCall,isVideo);\n window.v146BindHold?.(pc,!activeCall,payload=>{")
-rep("if(sig.payload?.f1073&&['offer','answer'].includes(sig.signal_type)){await f1073Signal(sig.payload);return;}",
-    """if(sig.payload?.v150Camera===true&&sig.signal_type==='offer'){window.v150CameraSignal?.(peer,sig.payload);return;}
-  if(sig.payload?.f1073&&['offer','answer'].includes(sig.signal_type)){await f1073Signal(sig.payload);return;}""")
-rep("function f1073Connected(){if(!activeCall)return;if(activeCall.callType==='video'&&!f1073VideoReady)f1073ShowVideo();$('f1073Video').hidden=f1073VideoReady;$('f1073Record').hidden=true;f1077Connected();}",
-    "function f1073Connected(){if(!activeCall)return;if(activeCall.callType==='video'&&!f1073VideoReady)f1073ShowVideo();$('f1073Video').hidden=f1073VideoReady;$('f1073Record').hidden=true;f1077Connected();window.v150Tick?.();}")
-rep("function f1055Tick(){v62RefreshCallRoute();if(!activeCall||!f1055Connected)return;",
-    "function f1055Tick(){v62RefreshCallRoute();if(!activeCall||!f1055Connected)return;window.v150Tick?.();")
-rep("async function f1073RequestVideo(){if(!f1055Connected||!activeCall||f1073VideoReady)return;",
-    "async function f1073RequestVideo(){if(window.v150Direct?.())return window.v150ToggleCamera?.();if(!f1055Connected||!activeCall||f1073VideoReady)return;")
-rep("case 'video-request':{if(f1073VideoReady||f1073Incoming||f1073Pending)",
-    "case 'video-request':{if(window.v150Direct?.()){await f1073Send('video-decline',p.token);f1073Status('Update both phones for independent cameras. Audio continues.');return;}if(f1073VideoReady||f1073Incoming||f1073Pending)")
-rep("$('f1077Share').querySelector('span').textContent=own?'Stop share':'Share';$('f1077Mini').hidden=false;}",
-    "$('f1077Share').querySelector('span').textContent=own?'Stop share':'Share';$('f1077Mini').hidden=false;window.v150ApplyView?.();}")
-rep("function f1073ResetUI(){$('f1055Camera').disabled=false;",
-    "function f1073ResetUI(){window.v150ResetView?.();$('f1055Camera').disabled=false;")
-# Scope camera notices to the already authenticated call. Bound SDK waits
-# without changing the existing signal IDs, privacy gates or retry counts.
-rep("({error}=await sb.from('lumza_call_signals').insert(row).abortSignal(AbortSignal.timeout(5000)))",
-    "({error}=await v19Deadline(sb.from('lumza_call_signals').insert(row).abortSignal(AbortSignal.timeout(5000)),6500,'Call signal timed out'))")
-rep("const r=await sb.from('lumza_calls').update({answer,status:'accepted',updated_at:new Date().toISOString()}).eq('id',id).eq('status','ringing').select('id').abortSignal(AbortSignal.timeout(i?14000:10000)).maybeSingle();",
-    "const r=await v19Deadline(sb.from('lumza_calls').update({answer,status:'accepted',updated_at:new Date().toISOString()}).eq('id',id).eq('status','ringing').select('id').abortSignal(AbortSignal.timeout(i?14000:10000)).maybeSingle(),i?15500:11500,'Call answer timed out');")
-# Normal messages preserve the same UUID, real delivery status and privacy
-# check; a stalled SDK promise can no longer permanently block a retry.
-rep("v112TextResponse(job,sb.from('lumza_messages').insert(payload).select('*').single().abortSignal(AbortSignal.timeout(7000)))",
-    "v112TextResponse(job,v19Deadline(sb.from('lumza_messages').insert(payload).select('*').single().abortSignal(AbortSignal.timeout(7000)),8500,'Message send timed out'))")
-rep("const r=await sb.from('lumza_messages').select('*').eq('id',payload.id).eq('conversation_id',payload.conversation_id).eq('sender_id',payload.sender_id).maybeSingle().abortSignal(AbortSignal.timeout(3500));",
-    "const r=await v19Deadline(sb.from('lumza_messages').select('*').eq('id',payload.id).eq('conversation_id',payload.conversation_id).eq('sender_id',payload.sender_id).maybeSingle().abortSignal(AbortSignal.timeout(3500)),5000,'Message confirmation timed out');")
-v150_js=r"""
-(()=>{
- 'use strict';
- const states=new WeakMap();
- const state=()=>peer?states.get(peer):null;
- const direct=()=>!!(activeCall&&f1055Connected&&peer&&state()&&!window.v144HasSecond?.()&&!window.f1081Conference?.state);
- const scope=s=>!!(s&&direct()&&state()===s&&peer===s.pc&&activeCall.id===s.id&&me?.id===s.owner);
- const usable=s=>scope(s)&&!window.v124Held?.()&&!f1077Share&&!f1077PendingShare&&!f1077RemoteShare;
- const live=s=>scope(s)&&!document.hidden&&!(window.LUMZAAndroid?.isBiometricLockEnabled?.()&&!window.LUMZAAndroid?.isBiometricUnlocked?.());
- const own=()=>!!localStream?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled);
- const sendData=(s,p)=>{try{if(s.dc?.readyState==='open'){s.dc.send(JSON.stringify(p));return true;}}catch(_){}return false;};
- const packet=s=>({v150Camera:true,seq:s.seq,on:s.local});
- function publish(s,advance=true){
-  if(!scope(s))return;
-  if(advance)++s.seq;
-  if(s.seq<1)s.seq=1;
-  const p=packet(s);sendData(s,p);
-  // Same sequence via the existing authenticated signaling path backs up
-  // the low-latency ordered WebRTC channel. Old messages cannot override new.
-  void sendCallSignal('offer',p).catch(()=>{if(scope(s)&&s.seq===p.seq)setTimeout(()=>{if(scope(s)&&s.seq===p.seq)sendData(s,p);},800);});
- }
- function applyView(){
-  const s=state(),o=$('callOverlay');
-  if(!s?.cap||!usable(s)||!s.started){o.classList.remove('v150NoLocal','v150NoRemote');return;}
-  o.classList.toggle('v150NoLocal',!s.local);
-  o.classList.toggle('v150NoRemote',!s.remote);
-  $('localCallVideo').style.display=s.local?'block':'none';
-  $('remoteCallVideo').style.display=s.remote?'block':'none';
- }
- function sync(s){
-  if(!usable(s)||!s.cap||!s.started)return;
-  const video=s.local||s.remote,changed=s.viewLocal!==s.local||s.viewRemote!==s.remote;
-  if(changed){
-   const o=$('callOverlay'),wasVideo=activeCall.callType==='video';
-   if(video&&!wasVideo)f1073ShowVideo();
-   if(!video){activeCall.callType='audio';f1073VideoReady=false;$('callHeading').textContent='Audio call';o.classList.remove('f1055Video','f1086Clean','f1073Swap');}
-   else{
-    activeCall.callType='video';f1073VideoReady=true;
-    if(s.remote&&!s.local)o.classList.remove('f1073Swap');
-    else if(s.local&&!s.remote)o.classList.add('f1073Swap');
-    else if(s.viewLocal!==undefined&&(!s.viewLocal||!s.viewRemote))o.classList.remove('f1073Swap');
-   }
-   s.viewLocal=s.local;s.viewRemote=s.remote;
-   f1077Presentation();f1076Play();
-   try{window.f1118SyncCall?.();}catch(_){}
-  }
-  const camera=$('f1055Camera'),videoButton=$('f1073Video'),flip=$('f1125SwitchCamera');
-  camera.hidden=!video;videoButton.hidden=video;
-  camera.textContent=s.local?'Camera off':'Camera on';camera.setAttribute('aria-pressed',String(!s.local));
-  videoButton.textContent='Camera on';videoButton.setAttribute('aria-pressed','false');
-  camera.disabled=videoButton.disabled=!!s.busy;
-  if(flip)flip.hidden=!s.local;
-  applyView();
- }
- function receive(pc,p){
-  const s=states.get(pc);
-  if(!s||pc!==peer||!activeCall||!p||p.v150Camera!==true)return;
-  if(p.hello===true){s.cap=true;if(s.started){sendData(s,packet(s));sync(s);}return;}
-  if(typeof p.on!=='boolean'||!Number.isSafeInteger(p.seq)||p.seq<1||p.seq<=s.remoteSeq)return;
-  s.cap=true;s.remoteSeq=p.seq;s.remote=p.on;
-  if(s.started)sync(s);
- }
- window.v150Bind=(pc,offerer,initialVideo)=>{
-  const s={pc,initialVideo,seq:0,remoteSeq:0,local:!!initialVideo,remote:!!initialVideo,cap:false,started:false,busy:false};
-  states.set(pc,s);
-  const attach=ch=>{
-   if(ch.label!=='lumza-camera-v1')return;
-   s.dc=ch;
-   ch.addEventListener('open',()=>{sendData(s,{v150Camera:true,hello:true});if(s.started&&scope(s))sendData(s,packet(s));});
-   ch.addEventListener('message',e=>{if(typeof e.data!=='string'||e.data.length>256)return;try{receive(pc,JSON.parse(e.data));}catch(_){}});
-   if(ch.readyState==='open')sendData(s,{v150Camera:true,hello:true});
-  };
-  try{if(offerer)attach(pc.createDataChannel('lumza-camera-v1',{ordered:true}));else pc.addEventListener('datachannel',e=>attach(e.channel));}catch(_){}
- };
- window.v150CameraSignal=receive;
- window.v150Direct=direct;
- window.v150ApplyView=applyView;
- window.v150ResetView=()=>{$('callOverlay').classList.remove('v150NoLocal','v150NoRemote');};
- window.v150Tick=()=>{
-  const s=state();if(!s||!direct())return;
-  if(!s.started){
-   s.started=true;s.id=activeCall.id;s.owner=me?.id;s.local=own();
-   // Automatic capability/state announcement; not a video acceptance request.
-   publish(s);
-  }
-  if(!usable(s))return;
-  if(!s.cap)return;
-  if(!s.busy&&!f1125SwitchBusy&&own()!==s.local){s.local=own();publish(s);}
-  sync(s);
- };
- const restoreAudio=s=>{if(scope(s)&&!s.local&&!f1077Share&&!f1077PendingShare)try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,'audio');}catch(_){}};
- window.v150ToggleCamera=async()=>{
-  const s=state();if(!s||!direct())return;
-  window.v150Tick();
-  if(!s.cap){f1073Status('Update LUMZA on both phones for instant camera switching.');return;}
-  if(!usable(s)||!live(s)||s.busy||f1125SwitchBusy)return;
-  const sender=f1073Sender(),stream=localStream;
-  if(!sender||!stream){f1073Status('Video track unavailable. Audio continues.');return;}
-  const still=()=>live(s)&&usable(s)&&stream===localStream&&sender===f1073Sender();
-  const attempt=f1055Attempt;
-  s.busy=true;sync(s);let capture=null;
-  try{
-   if(s.local){
-    // Stop transmitting before any asynchronous work; do not touch the mic.
-    const tracks=stream.getVideoTracks();
-    for(const t of tracks)t.enabled=false;
-    if(sender.track?.kind==='video')sender.track.enabled=false;
-    s.local=false;publish(s);sync(s);
-    await f1073StopFX(false);
-    for(const t of tracks){stream.removeTrack(t);t.stop();}
-    try{await v19Deadline(sender.replaceTrack(null),3000,'Camera stop timed out');}catch(_){}
-    restoreAudio(s);
-   }else{
-    await v58PrepareCallMedia(s.owner,'video',attempt,true);
-    if(!still())throw Error('Call changed');
-    capture=await v19Deadline(navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:1280,max:1280},height:{ideal:720,max:1280},frameRate:{ideal:30,max:30}}}),12000,'Camera timed out',late=>late.getTracks().forEach(t=>t.stop()));
-    const t=capture.getVideoTracks()[0];if(!t||!still())throw Error('Camera unavailable');
-    t.enabled=false;
-    await v58PrepareCallMedia(s.owner,'video',attempt,false);
-    if(!still())throw Error('Call changed');
-    await v19Deadline(sender.replaceTrack(t),4000,'Camera connection timed out',()=>{t.enabled=false;t.stop();});
-    if(!still())throw Error('Call changed');
-    for(const old of stream.getVideoTracks()){stream.removeTrack(old);old.stop();}
-    stream.addTrack(t);t.enabled=true;capture=null;
-    $('localCallVideo').srcObject=stream;$('localCallVideo').play().catch(()=>{});
-    s.local=true;publish(s);sync(s);
-   }
-   if(scope(s))f1073Status('');
-  }catch(e){if(scope(s)){f1073Status('Camera unavailable. Audio continues.');restoreAudio(s);}}
-  finally{capture?.getTracks().forEach(t=>t.stop());s.busy=false;if(scope(s))sync(s);}
- };
- // Retain the existing camera handler for conference/second-call and
- // legacy direct-video sessions; no remote action can invoke local capture.
- const camera=$('f1055Camera'),old=camera.onclick;
- camera.onclick=()=>{if(direct()&&state()?.cap)return window.v150ToggleCamera();return old?.();};
-})();
-"""
-s+='\n<style id="v150-camera-only">#callOverlay.v150NoLocal #localCallVideo,#callOverlay.v150NoRemote #remoteCallVideo{display:none!important}</style>\n<script id="v150Camera">'+v150_js+'</script>\n'
-subprocess.run(['node','--check'],input=v150_js.encode(),check=True)
+a=s.index('(async function restoreLumzaSession(){')
+b=s.index('\n})();',a)+len('\n})();')
+old=s[a:b]
+assert old.count("const {data,error}=await sb.auth.getSession();")==1
+new=old.replace("const {data,error}=await sb.auth.getSession();","const {data,error}=await v19Deadline(sb.auth.getSession(),12000,'Session connection timed out');")
+new=new.replace("show('startupCard',false);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);",
+"""const opening=$('startupCard');let bootDone=false;
+ const waiting=()=>!bootDone&&$('authCard').classList.contains('hidden')&&$('profileCard').classList.contains('hidden')&&($('chatArea').classList.contains('hidden')||!!window.v25StartupOwner);
+ const retry=()=>{if(bootDone)return;opening.querySelector('p').textContent='Connection not confirmed. Your account and messages are unchanged.';retryButton.hidden=false;opening.style.display='block';opening.classList.remove('hidden');};
+ const retryButton=document.createElement('button');retryButton.type='button';retryButton.className='btn';retryButton.textContent='Retry connection';retryButton.hidden=true;retryButton.onclick=()=>location.reload();opening.append(retryButton);
+ show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);
+ opening.style.display=window.v25StartupOwner?'none':'block';show('startupCard',!window.v25StartupOwner);
+ const bootTimer=setTimeout(()=>{if(waiting())retry();},12500);""")
+new=new.replace("console.warn('LUMZA session restore failed:',e);\n  window.v25ClearStartup?.();",
+"""console.warn('LUMZA session restore failed:',e);
+  if(e?.message==='Session connection timed out'){retry();return;}
+  window.v25ClearStartup?.();""")
+new=new.replace("\n }\n})();","\n }finally{clearTimeout(bootTimer);if(retryButton.hidden||!waiting()){bootDone=true;opening.style.display='none';show('startupCard',false);}}\n})();")
+assert new!=old
+s=s[:a]+new+s[b:]
+# Bound refresh-token HTTP too, so a blocked refresh cannot retain the SDK
+# auth lock indefinitely. Preserve the stored session and existing auth checks.
+rep("if(method!=='GET'||!url.startsWith(SUPABASE_URL+'/rest/v1/'))return fetch(input,init);",
+    "if(!(method==='GET'&&url.startsWith(SUPABASE_URL+'/rest/v1/'))&&!url.startsWith(SUPABASE_URL+'/auth/v1/token'))return fetch(input,init);")
 for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if any(k in raw for k in ('v150Bind','v150Direct','v150Tick','Message confirmation timed out')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+ if 'async function restoreLumzaSession' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
 p.write_text(s)
 t=g.read_text()
 assert t.count('versionName = "1.2.210"')==1
-g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.211"'))
-print('V150: independent camera state and bounded call/message transport, unchanged first call acceptance',flush=True)
+g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.212"'))
+print('V151: restore stable 1.2.210 call code, bound startup and preserve account data',flush=True)
