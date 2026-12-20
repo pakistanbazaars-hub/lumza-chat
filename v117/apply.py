@@ -1551,3 +1551,264 @@ t=g.read_text()
 assert t.count('versionName = "1.2.197"')==1
 g.write_text(t.replace('versionName = "1.2.197"','versionName = "1.2.198"'))
 print('V137: Android foreground resumes live video call; prompt local front preview orientation on both peers; retain direct notification routing and permanent signing',flush=True)
+
+
+# V138 step 1: Android message notifications open their exact authenticated chat.
+# The in-app white message notice stack is not shown; missed-call UI is unchanged.
+p=Path('app/src/main/java/com/lumza/app/F1057Notices.kt')
+s=p.read_text()
+rep('    private fun settings(c:Context,o:String)=', '''    private fun v138Foreground(c:Context):Boolean =
+        F1099MessageVisibility.foreground &&
+        c.getSystemService(android.os.PowerManager::class.java).isInteractive &&
+        !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+    @Synchronized private fun v138Launch(c:Context,nt:String,o:String,peer:String,cid:String,id:String,missed:Boolean):Intent {
+        val i=Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if(!missed && uuid.matches(cid) && uuid.matches(id) && uuid.matches(peer) && active(c,o)){
+            val token=java.util.UUID.randomUUID().toString()
+            val now=System.currentTimeMillis()
+            val store=prefs(c)
+            val edit=store.edit()
+            for((key,value) in store.all){
+                if(key.startsWith("v138_route_") && value is String){
+                    val at=runCatching{JSONObject(value).optLong("at",0L)}.getOrDefault(0L)
+                    if(now-at>30L*24*60*60*1000)edit.remove(key)
+                }
+            }
+            edit.putString("v138_route_"+nt,JSONObject().put("token",token).put("owner",o)
+                .put("peer",peer).put("cid",cid).put("id",id).put("at",now).toString()).apply()
+            i.putExtra("v138_route_tag",nt).putExtra("v138_route_token",token)
+        }
+        return i
+    }
+    @Synchronized fun v138Peek(c:Context,i:Intent?,o:String):String{
+        if(!active(c,o)||i==null)return ""
+        val nt=i.getStringExtra("v138_route_tag")?:return ""
+        val token=i.getStringExtra("v138_route_token")?:return ""
+        if(nt.length>200||!nt.startsWith("f1057:"+o+":message:")||!uuid.matches(token))return ""
+        val r=runCatching{JSONObject(prefs(c).getString("v138_route_"+nt,"{}")?:"{}")}.getOrDefault(JSONObject())
+        if(r.optString("token")!=token||r.optString("owner")!=o)return ""
+        if(System.currentTimeMillis()-r.optLong("at",0L) !in 0L..(30L*24*60*60*1000))return ""
+        val peer=r.optString("peer");val cid=r.optString("cid");val id=r.optString("id")
+        if(!uuid.matches(peer)||!uuid.matches(cid)||!uuid.matches(id)||F1058Privacy.blocked(c,peer,cid))return ""
+        return r.toString()
+    }
+    @Synchronized fun v138Complete(c:Context,i:Intent?,o:String,token:String):Boolean{
+        val r=runCatching{JSONObject(v138Peek(c,i,o))}.getOrNull()?:return false
+        if(r.optString("token")!=token)return false
+        val nt=i?.getStringExtra("v138_route_tag")?:return false
+        prefs(c).edit().remove("v138_route_"+nt).apply()
+        return true
+    }
+    private fun settings(c:Context,o:String)=''')
+rep('if(!missed&&fetchPreview&&F1099MessageVisibility.foreground&&uuid.matches(requestedCid)&&prefs(c).getString("f1099_visible_cid","")==requestedCid)return@runCatching',
+    'if(!missed&&v138Foreground(c))return@runCatching')
+rep('val launch=PendingIntent.getActivity(c,noticeTag.hashCode(),Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)',
+    'val launch=PendingIntent.getActivity(c,noticeTag.hashCode(),v138Launch(c,noticeTag,o,peer,cid,id,missed),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)')
+rep('if(active(c,o)&&!F1058Privacy.blocked(c,peer,cid)){if(!missed){if(v85WasRead',
+    'if(active(c,o)&&!F1058Privacy.blocked(c,peer,cid)){if(!missed){if(v138Foreground(c))return@runCatching;if(v85WasRead')
+p.write_text(s)
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep('    @JavascriptInterface fun pendingChatShortcut(): String {','''    @JavascriptInterface fun v138PeekMessageNotice(owner:String):String {
+        if((activity as? MainActivity)?.f1092ShareAllowed(owner)!=true)return ""
+        return F1057Notices.v138Peek(activity,activity.intent,owner)
+    }
+    @JavascriptInterface fun v138CompleteMessageNotice(owner:String,token:String):Boolean {
+        if((activity as? MainActivity)?.f1092ShareAllowed(owner)!=true)return false
+        return F1057Notices.v138Complete(activity,activity.intent,owner,token)
+    }
+    @JavascriptInterface fun pendingChatShortcut(): String {''')
+p.write_text(s)
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("function f1057Notice(kind,uid,m){","function f1057Notice(kind,uid,m){if(kind==='message'&&window.LUMZAAndroid&&!document.hidden)return;")
+rep("for(const c of [...f1057Cards.values()].reverse()){if(c.kind==='message'&&c.cid===activeConversation",
+    "for(const c of [...f1057Cards.values()].reverse()){if(window.LUMZAAndroid&&c.kind==='message')continue;if(c.kind==='message'&&c.cid===activeConversation")
+v138_message_js=r"""
+(()=>{
+ let busy=false,lastToken='',firstSeen=0,lastAttempt=0;
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function openNotice(){
+  const bridge=window.LUMZAAndroid,owner=me?.id;
+  if(!owner||busy||document.hidden||window.v46Hidden?.()||!bridge?.v138PeekMessageNotice)return;
+  if(bridge.isBiometricLockEnabled?.()&&!bridge.isBiometricUnlocked?.())return;
+  if(bridge.v135HasPendingCallNavigation?.())return;
+  let n;try{n=JSON.parse(bridge.v138PeekMessageNotice(owner)||'null');}catch(_){return;}
+  if(!n||n.owner!==owner||![n.cid,n.peer,n.id,n.token].every(f55Uuid))return;
+  if(lastToken!==n.token){lastToken=n.token;firstSeen=Date.now();lastAttempt=0;}
+  if(Date.now()-firstSeen>25000||Date.now()-lastAttempt<1000)return;
+  lastAttempt=Date.now();busy=true;
+  const same=()=>{try{return me?.id===owner&&!document.hidden&&!window.v46Hidden?.()&&JSON.parse(bridge.v138PeekMessageNotice(owner)||'null')?.token===n.token;}catch(_){return false;}};
+  const complete=()=>bridge.v138CompleteMessageNotice(owner,n.token);
+  const startToken=chatLoadToken;
+  try{
+   if(f1058Blocked(n.peer,n.cid)||f1058HiddenPeer(n.peer,n.cid)){complete();return;}
+   const [g,m,pref]=await Promise.all([
+    sb.from('lumza_conversations').select('*').eq('id',n.cid).maybeSingle().abortSignal(AbortSignal.timeout(4500)),
+    sb.from('lumza_conversation_members').select('user_id').eq('conversation_id',n.cid).abortSignal(AbortSignal.timeout(4500)),
+    sb.from('lumza_chat_preferences').select('is_locked').eq('user_id',owner).eq('conversation_id',n.cid).maybeSingle().abortSignal(AbortSignal.timeout(4500))
+   ]);
+   if(!same()||chatLoadToken!==startToken)return;
+   if(g.error||m.error||pref.error)return;
+   if(!g.data||!m.data?.some(x=>x.user_id===owner)||!m.data?.some(x=>x.user_id===n.peer)){complete();return;}
+   const group=g.data.conversation_type==='group';
+   if(!group&&m.data.length!==2){complete();return;}
+   if(pref.data?.is_locked||chatOrderCache.preferences?.[n.cid]?.is_locked||
+       (group?window.f76IsHidden?.(null,g.data):window.f76IsHidden?.({user_id:n.peer},null))||
+       f1058Blocked(n.peer,n.cid)||f1058HiddenPeer(n.peer,n.cid)){complete();return;}
+   const u=group?{user_id:'group:'+n.cid,group:true,group_name:g.data.group_name}:
+       (cachedDirectory||[]).find(x=>x.user_id===n.peer)||{user_id:n.peer};
+   chatOrderCache.byConversation[n.cid]=g.data;
+   if(!group)chatOrderCache.byPeer[n.peer]=n.cid;
+   if(!(chatHistoryOpen&&activeConversation===n.cid)){
+    let settled=false;
+    Promise.resolve(openChat(u,group?g.data:null,{verifiedRoute:true,cid:n.cid})).then(()=>settled=true,()=>settled=true);
+    const until=Date.now()+7000;
+    while(same()&&!settled&&activeConversation!==n.cid&&Date.now()<until)await delay(50);
+   }
+   if(!same()||!chatHistoryOpen||activeConversation!==n.cid)return;
+   const chatToken=chatLoadToken;
+   if(!complete())return;
+   const live=()=>me?.id===owner&&!document.hidden&&chatHistoryOpen&&activeConversation===n.cid&&chatLoadToken===chatToken;
+   const loaded=await v112LoadNoticeRows(owner,n.cid,n.peer,[n.id],chatToken,live);
+   if(loaded&&live()){
+    const el=$('messages')?.querySelector('[data-msg="'+n.id+'"]');
+    el?.scrollIntoView({block:'nearest'});
+   }
+  }catch(e){console.warn('Native message notification:',e.message);}
+  finally{busy=false;}
+ }
+ setInterval(openNotice,500);
+ for(const event of ['focus','pageshow','online'])window.addEventListener(event,openNotice);
+ document.addEventListener('visibilitychange',openNotice);
+})();
+"""
+s+='\n<script id="v138MessageNoticeRoute">'+v138_message_js+'</script>\n'
+subprocess.run(['node','--check'],input=v138_message_js.encode(),check=True)
+p.write_text(s)
+print('V138 step 1: suppress foreground message previews and route native tap to the verified exact conversation/message',flush=True)
+
+# V138 step 2: show incoming call controls during verification instead of an
+# indefinite Opening call message. A user choice is bound to the native proof
+# and is applied only to the actual, authorized ringing call; never auto-answer.
+s=p.read_text()
+rep("html.v135CallLaunch #chatsView::after{content:'Opening call…';visibility:visible!important;position:fixed;inset:0;display:grid;place-items:center;background:var(--bg,#102a33);color:var(--text,#fff);font-size:17px;pointer-events:none}",
+    "html.v135CallLaunch #chatsView::after{content:none!important}")
+rep("  return overlay.isConnected&&!overlay.classList.contains('hidden')&&overlay.getClientRects().length>0;",
+    """  const visible=overlay.isConnected&&!overlay.classList.contains('hidden')&&overlay.getClientRects().length>0;
+  if(visible)window.v138ApplyCallDecision?.(intent,owner);
+  return visible;""")
+v138_call_js=r"""
+(()=>{
+ const root=document.documentElement;
+ let shell=null,status=null,yes=null,no=null,choice=null,lastPoll=0;
+ function build(){
+  if(shell?.isConnected)return;
+  shell=document.createElement('section');shell.id='v138CallShell';shell.hidden=true;
+  shell.setAttribute('role','dialog');shell.setAttribute('aria-label','Incoming call');
+  const h=document.createElement('h2');h.textContent='Incoming call';
+  status=document.createElement('p');status.setAttribute('aria-live','polite');
+  const row=document.createElement('div');
+  yes=document.createElement('button');yes.type='button';yes.textContent='Accept';yes.className='v138Accept';
+  no=document.createElement('button');no.type='button';no.textContent='Decline';no.className='v138Decline';
+  row.append(no,yes);shell.append(h,status,row);document.body.append(shell);
+  const select=action=>{
+   const p=validIntent();
+   if(!p||!root.classList.contains('v135CallLaunch')||activeCall||choice)return;
+   choice={token:p.token,id:p.call_id,owner:p.owner,action};
+   status.textContent=action==='accept'?'Accept selected. Connecting…':'Decline selected. Checking call…';
+   yes.disabled=no.disabled=true;
+   void processPendingNativeCallAction();
+  };
+  yes.onclick=()=>select('accept');no.onclick=()=>select('decline');
+ }
+ function validIntent(){
+  try{
+   const bridge=window.LUMZAAndroid;
+   if(!me?.id||document.hidden||window.v46Hidden?.()||!bridge||bridge.isBiometricLockEnabled?.()&&!bridge.isBiometricUnlocked?.())return null;
+   const p=JSON.parse(bridge.peekPendingCallAction?.()||'null');
+   return p?.owner===me.id&&p.action==='SHOW'&&f55Uuid(p.call_id)&&p.token?p:null;
+  }catch(_){return null;}
+ }
+ window.v138ApplyCallDecision=(intent,owner)=>{
+  const c=choice;
+  if(!c||c.token!==intent.token||c.id!==intent.call_id||c.owner!==owner)return;
+  choice=null;
+  queueMicrotask(()=>{
+   const bridge=window.LUMZAAndroid;
+   if(me?.id!==owner||document.hidden||window.v46Hidden?.()||
+      bridge?.isBiometricLockEnabled?.()&&!bridge?.isBiometricUnlocked?.()||
+      activeCall?.id!==c.id||activeCall.role!=='callee'||activeCall.accepted||activeCall.accepting||
+      f1119Pending(c.id))return;
+   if(c.action==='accept')void acceptIncomingCall();
+   else void rejectIncomingCall();
+  });
+ };
+ function sync(){
+  if(!document.body)return;
+  const p=validIntent();
+  if(choice&&(!p||choice.token!==p.token))choice=null;
+  const visible=!!p&&root.classList.contains('v135CallLaunch')&&!activeCall;
+  if(visible){
+   build();shell.hidden=false;
+   yes.disabled=no.disabled=!!choice;
+   if(!choice)status.textContent='Connecting to the incoming call…';
+   if(Date.now()-lastPoll>400){lastPoll=Date.now();void processPendingNativeCallAction();}
+  }else if(shell)shell.hidden=true;
+ }
+ setInterval(sync,150);
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('focus',sync);
+})();
+"""
+s+='''
+<style id="v138CallShellStyle">
+#v138CallShell{position:fixed;inset:0;z-index:100001;background:var(--bg,#102a33);color:var(--text,#fff);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding:24px}
+#v138CallShell[hidden]{display:none!important}#v138CallShell h2{font-size:26px;margin:0}#v138CallShell p{max-width:300px;min-height:44px}
+#v138CallShell>div{display:flex;gap:22px;justify-content:center;width:100%}
+#v138CallShell button{border:0;color:#fff;font-weight:700;font-size:17px;min-width:120px;min-height:54px;border-radius:28px}
+#v138CallShell .v138Accept{background:#15803d}#v138CallShell .v138Decline{background:#b91c1c}#v138CallShell button:disabled{opacity:.6}
+html:not(.v135CallLaunch) #v138CallShell{display:none!important}
+</style>
+<script id="v138CallShellScript">'''+v138_call_js+'</script>\n'
+subprocess.run(['node','--check'],input=v138_call_js.encode(),check=True)
+p.write_text(s)
+print('V138 step 2: incoming-call controls while native proof and server validation resolve',flush=True)
+
+# V138 step 3: make a slow initial message-code status check bounded and
+# visible; preserve the exact draft, reply, attachment and fail-closed privacy.
+s=p.read_text()
+rep("const deadline=Date.now()+18000;","const deadline=Date.now()+8500;")
+rep("sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(12000))",
+    "sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(4500))")
+rep("""  btn?.setAttribute('aria-busy','true');
+  try{
+   while(valid(x,epoch)&&!checked&&Date.now()<deadline){""",
+    """  btn?.setAttribute('aria-busy','true');
+  const feedback=document.createElement('div');
+  feedback.className='v138SendChecking';
+  feedback.setAttribute('role','status');
+  feedback.textContent='Pending · Checking connection…';
+  const pane=document.getElementById('messages');
+  if(pane){pane.append(feedback);pane.scrollTop=pane.scrollHeight;}
+  try{
+   while(valid(x,epoch)&&!checked&&Date.now()<deadline){""")
+rep("}finally{if(v132SendWait===ticket){v132SendWait=null;btn?.removeAttribute('aria-busy');}}",
+    "}finally{feedback.remove();if(v132SendWait===ticket){v132SendWait=null;btn?.removeAttribute('aria-busy');}}")
+# Pending text must have a synchronous DOM fallback for delayed history rendering.
+# Preserve the existing retry message UUID and real server-confirmed ticks.
+rep("let pendingEl=pendingPane.querySelector('[data-msg=\"'+tempId+'\"]');if(file&&!pendingEl){",
+    "let pendingEl=pendingPane.querySelector('[data-msg=\"'+tempId+'\"]');if(!pendingEl){")
+rep("pendingEl.dataset.msg=tempId;pendingPane.append(pendingEl);}if(file&&pendingEl){",
+    "pendingEl.dataset.msg=tempId;if(!file){const bodyEl=document.createElement('span');bodyEl.textContent=body;pendingEl.append(bodyEl,document.createElement('small'));}pendingPane.append(pendingEl);}if(file&&pendingEl){")
+s+='''
+<style id="v138SendFeedback">#messages .v138SendChecking{align-self:flex-end;max-width:90%;padding:7px 12px;margin:5px 0;border-radius:12px;background:#264957;color:#fff;font-size:12px}#messages .message-pending small:empty{display:none}</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(k in raw for k in ('v138ApplyCallDecision','v138SendChecking','v138PeekMessageNotice','function f1057Render','function f1093SendMessageCore')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.198"')==1
+g.write_text(t.replace('versionName = "1.2.198"','versionName = "1.2.199"'))
+print('V138 step 3: immediate pending feedback, bounded initial privacy lookup, unchanged confirmed ticks and retry IDs',flush=True)
