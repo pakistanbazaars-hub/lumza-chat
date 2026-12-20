@@ -2953,13 +2953,16 @@ internal class V147CallSpeech(private val context: Context) {
     }
     fun pcm(owner: String, token: String, encoded: String): Boolean {
         val s=current?:return false
-        if(!valid(s,owner,token)||!s.ready||s.ending||encoded.length>16000)return false
-        if(s.terminal)return true
+        if(!valid(s,owner,token)||!s.ready||encoded.length>16000)return false
+        // A terminal recognition callback may arrive before JS polls it.
+        // Accept trailing PCM as a no-op rather than aborting a valid result.
+        if(s.terminal||s.ending)return true
         return runCatching { val b=Base64.decode(encoded,Base64.DEFAULT); b.size in 2..8192 && b.size%2==0 && s.audio.offer(b) }.getOrDefault(false)
     }
     fun end(owner: String, token: String): Boolean {
         val s=current?:return false
         if(!valid(s,owner,token))return false
+        if(s.terminal||s.ending)return true
         s.ending=true
         if(!s.audio.offer(ByteArray(0))) { main.post { if(current===s&&!s.closed){push(s,"error","audio buffer full");s.terminal=true;closeWriter(s)} };return false }
         main.postDelayed({if(current===s&&!s.closed&&!s.terminal)runCatching{s.recognizer?.stopListening()}},1800)
@@ -3151,6 +3154,7 @@ const v147Refresh=()=>{
  }
  v147Paint();v148HeaderSync();
 };
+new MutationObserver(()=>{if(overlay.classList.contains('v148VideoChat')&&overlay.classList.contains('f1086Clean'))overlay.classList.remove('f1086Clean');}).observe(overlay,{attributes:true,attributeFilter:['class']});
 setInterval(v147Refresh,250);
 document.addEventListener('visibilitychange',v147Refresh);
 window.addEventListener('pagehide',()=>v147Stop('',false));
@@ -3186,6 +3190,7 @@ function v148HeaderSync(){
  const show=callMode&&v148Video()&&!f1077Minimized&&!overlay.classList.contains('hidden')&&!window.f1081Conference?.state&&!window.v144HasSecond?.();
  v148Header.hidden=!show;overlay.classList.toggle('v148VideoChat',!!show);
  if(!show)return;
+ overlay.classList.remove('f1086Clean');
  const phase=$('callSubheading')?.textContent||'Connecting…';
  if(v148Phase.textContent!==phase)v148Phase.textContent=phase;
  v148Phase.classList.toggle('connected',/^connected$/i.test(phase.trim()));
