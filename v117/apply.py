@@ -3260,77 +3260,49 @@ g.write_text(t.replace('versionName = "1.2.208"','versionName = "1.2.209"'))
 print('V148: approved call-chat overlay, real read receipts and persistent voice toggle',flush=True)
 
 
-
-# V149: bound connection checks and release old call state, with unchanged
-# message-code authorization, call chat UI, media and signing.
+# V156: exact 1.2.209 baseline. Only bounded login/session and pending
+# call checks, plus automatic in-call video acknowledgement. Preserve
+# all authorization, existing media controls, UI and signing.
 p=Path('app/src/main/assets/index.html')
 s=p.read_text()
-# The SDK may wait for an auth/session lock before invoking fetch. Bound
-# these operation promises as well as their HTTP abort signals.
+rep("if(method!=='GET'||!url.startsWith(SUPABASE_URL+'/rest/v1/'))return fetch(input,init);",
+    "if(!(method==='GET'&&url.startsWith(SUPABASE_URL+'/rest/v1/'))&&!url.startsWith(SUPABASE_URL+'/auth/v1/token'))return fetch(input,init);")
+rep("  setAuthMode('login');\n  const {data,error}=await sb.auth.getSession();",
+    "  setAuthMode('login');\n  const {data,error}=await v19Deadline(sb.auth.getSession(),18000,'Session connection timed out');")
+rep("const {data:ready,error:registrationError}=await sb.rpc('lumza_fix71_ready');",
+    "const {data:ready,error:registrationError}=await v19Deadline(sb.rpc('lumza_fix71_ready').abortSignal(AbortSignal.timeout(10000)),11500,'Registration check timed out');")
+rep("const {data,error}=await sb.rpc('lumza_v113_login_hint',{p_username:value});",
+    "const {data,error}=await v19Deadline(sb.rpc('lumza_v113_login_hint',{p_username:value}).abortSignal(AbortSignal.timeout(5500)),6500,'Login lookup timed out');")
+rep("  const d=await lookup(name);if(user.value.trim()!==name||authMode!=='login')return;present(d);",
+    r"  let d=hint; if(!d){try{d=await lookup(name);}catch(e){if(!v29Transient(e)||!(/^[a-z0-9]+@gmail\.com$/.test(normalize(gmail.value))))throw e;d={kind:'gmail'};}}if(user.value.trim()!==name||authMode!=='login')return;present(d);")
+rep("  const check=await sb.rpc('lumza_v113_verify_login_identifier',{p_username:name});\n  if(check.error||check.data!==true)throw Error('Username or assigned number does not match this account.');",
+    "  const check=await v19Deadline(sb.rpc('lumza_v113_verify_login_identifier',{p_username:name}).abortSignal(AbortSignal.timeout(10000)),11500,'Username verification timed out');\n  if(check.error)throw check.error;if(check.data!==true)throw Error('Username or assigned number does not match this account.');")
+rep("  if(err||!data?.user)throw Error('Sign in failed. Check your username, Gmail (if registered) and password.');",
+    "  if(err&&v29Transient(err))throw Error('Login connection timed out. Please retry.');if(err||!data?.user)throw Error('Sign in failed. Check your username, Gmail (if registered) and password.');")
+rep("if(authId&&me?.id!==authId)await sb.auth.signOut({scope:'local'}).catch(()=>{});fail(e.message||'Sign in failed.');",
+    "if(authId&&me?.id!==authId)await v19Deadline(sb.auth.signOut({scope:'local'}),12000,'Sign out timed out').catch(()=>{});fail(e.message||'Sign in failed.');")
 rep("try{return await f1009CanContact(recipient);}catch(e)",
-    "try{return await v19Deadline(f1009CanContact(recipient),9500,'Contact connection timed out');}catch(e)")
+    "try{return await v19Deadline(f1009CanContact(recipient),9500,'Contact check timed out');}catch(e)")
+rep("async function v29ReadCall(id){return await sb.from('lumza_calls').select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(4500));}",
+    "async function v29ReadCall(id){return await v19Deadline(sb.from('lumza_calls').select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(4500)),6000,'Call lookup timed out');}")
 rep("const r=await sb.from('lumza_calls').insert(row).select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').single().abortSignal(AbortSignal.timeout(i?14000:10000));",
     "const r=await v19Deadline(sb.from('lumza_calls').insert(row).select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').single().abortSignal(AbortSignal.timeout(i?14000:10000)),i?15500:11500,'Call request timed out');")
-rep("async function v29ReadCall(id){return await sb.from('lumza_calls').select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(4500));}",
-    "async function v29ReadCall(id){return await v19Deadline(sb.from('lumza_calls').select('id,status,caller_id,callee_id,conversation_id,call_type,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(4500)),6000,'Call status timed out');}")
 rep("const {data,error}=await callTask;\n  const latest=candidate?data:data?.[0];",
-    "const {data,error}=await v19Deadline(callTask,6000,'Incoming call check timed out');\n  const latest=candidate?data:data?.[0];")
-rep("await (prefTask||prefQuery());","await v19Deadline(prefTask||prefQuery(),6000,'Incoming preference check timed out');")
-rep("await sb.from('lumza_calls').update({status:'rejected',updated_at:new Date().toISOString()}).eq('id',latest.id).eq('status','ringing');return;",
-    "await v19Deadline(sb.from('lumza_calls').update({status:'rejected',updated_at:new Date().toISOString()}).eq('id',latest.id).eq('status','ringing').abortSignal(AbortSignal.timeout(5000)),6500,'Call rejection timed out');return;")
-# Do not let a failed or stalled old call reconciliation hold the next call.
-rep("let f1012AnswerTask=null,f1012Poll=null,f1012PollBusy=false;",
-    "let f1012AnswerTask=null,f1012Poll=null,f1012PollBusy=false,v149ReconcileEpoch=0;")
-rep("f1012PollBusy=true;\n try{",
-    "f1012PollBusy=true;const epoch=++v149ReconcileEpoch;\n try{")
+    "const {data,error}=await v19Deadline(callTask,6000,'Incoming call lookup timed out');\n  const latest=candidate?data:data?.[0];")
+rep("await (prefTask||prefQuery());",
+    "await v19Deadline(prefTask||prefQuery(),6000,'Incoming call preference timed out');")
+rep("f1012PollBusy=true;\n try{","const pollTicket={};f1012PollBusy=pollTicket;\n try{")
+rep("finally{f1012PollBusy=false;}","finally{if(f1012PollBusy===pollTicket)f1012PollBusy=false;}")
 rep("const {data:call,error}=await sb.from('lumza_calls').select('id,status,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(5000));",
     "const {data:call,error}=await v19Deadline(sb.from('lumza_calls').select('id,status,answer,created_at').eq('id',id).maybeSingle().abortSignal(AbortSignal.timeout(5000)),6500,'Call reconciliation timed out');")
 rep("const {data:signals,error:signalError}=await signalTask;",
-    "const {data:signals,error:signalError}=await v19Deadline(signalTask,6500,'Call signals timed out');")
-rep("finally{f1012PollBusy=false;}","finally{if(epoch===v149ReconcileEpoch)f1012PollBusy=false;}")
+    "const {data:signals,error:signalError}=await v19Deadline(signalTask,6500,'Call signal lookup timed out');")
 rep("f1012Poll=null;f1012AnswerTask=null;\n try{window.LUMZAAndroid?.stopCallRingtone?.();}",
-    "f1012Poll=null;f1012AnswerTask=null;++v149ReconcileEpoch;f1012PollBusy=false;\n try{window.LUMZAAndroid?.stopCallRingtone?.();}")
-# Optional cleanup hooks cannot prevent release of the actual local call.
+    "f1012Poll=null;f1012AnswerTask=null;f1012PollBusy=false;\n try{window.LUMZAAndroid?.stopCallRingtone?.();}")
 rep("f1077Cleanup();f1076Reset();f1073Cleanup();const caller=activeCall?.role==='caller';",
     "for(const fn of [f1077Cleanup,f1076Reset,f1073Cleanup])try{fn();}catch(e){console.warn('Optional call cleanup',e);}const caller=activeCall?.role==='caller';")
-rep("if(activeCallChannel){sb.removeChannel(activeCallChannel);activeCallChannel=null;}activeCall=null;window.f1118SyncCall?.();pendingIce=[];pendingLocalIce=[];processedCallSignalIds.clear();",
-    "const oldChannel=activeCallChannel;activeCallChannel=null;activeCall=null;pendingIce=[];pendingLocalIce=[];processedCallSignalIds.clear();if(oldChannel)try{void Promise.resolve(sb.removeChannel(oldChannel)).catch(()=>{});}catch(_){}try{window.f1118SyncCall?.();}catch(_){}queueMicrotask(()=>{if(!activeCall&&!f1055Starting&&me?.id===endedOwner)void f1092CheckIncoming();});")
-# Close-write recovery stays scoped to each OLD call ID and never blocks a new call.
-rep("const [u]=await Promise.allSettled([update(),signal()]);",
-    "const [u]=await Promise.allSettled([v19Deadline(update(),12000,'Call end update timed out'),v19Deadline(signal(),6500,'Call end signal timed out')]);")
-# Message privacy must remain fail-closed; retain draft on failure, release
-# the waiting UI and the read/renew locks even if the auth SDK stalls.
 rep("const {data,error}=await sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(11000));",
     "const {data,error}=await v19Deadline(sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:null}).abortSignal(AbortSignal.timeout(11000)),12500,'Message connection timed out');")
-rep("const {data,error}=await sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:code});if(error)throw error;",
-    "const {data,error}=await v19Deadline(sb.rpc('lumza_v97_recipient',{p_action:action,p_peer:x.uid,p_code:code}).abortSignal(AbortSignal.timeout(11000)),12500,'Message code connection timed out');if(error)throw error;")
-rep("const pendingNotice=document.createElement('div');\n  pendingNotice.className='v138SendChecking';",
-    "document.querySelectorAll('#messages .v138SendChecking').forEach(n=>n.remove());\n  const pendingNotice=document.createElement('div');\n  pendingNotice.className='v138SendChecking';")
-rep("if(pane){pane.append(pendingNotice);pane.scrollTop=pane.scrollHeight;}\n  try{",
-    "if(pane){pane.append(pendingNotice);pane.scrollTop=pane.scrollHeight;}\n  const expire=setTimeout(()=>{pendingNotice.remove();if(v132SendWait===ticket){v132SendWait=null;btn?.removeAttribute('aria-busy');}},21000);\n  try{")
-rep("while(valid(x,epoch)&&!checked&&Date.now()<deadline){",
-    "while(v132SendWait===ticket&&valid(x,epoch)&&!checked&&Date.now()<deadline){")
-rep("if(!valid(x,epoch)||input.value!==draft||selectedMedia!==file)return false;",
-    "if(v132SendWait!==ticket||!valid(x,epoch)||input.value!==draft||selectedMedia!==file)return false;")
-rep("}finally{pendingNotice.remove();if(v132SendWait===ticket)",
-    "}finally{clearTimeout(expire);pendingNotice.remove();if(v132SendWait===ticket)")
-rep("window.addEventListener('pagehide',()=>{if(ctx)reset(null);});\n})();",
-    "window.addEventListener('online',()=>{lastCheck=0;void poll(true);});\n window.addEventListener('pagehide',()=>{if(ctx)reset(null);});\n})();")
-for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if 'v149ReconcileEpoch' in raw or 'const expire=setTimeout(()=>{pendingNotice' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
-p.write_text(s)
-t=g.read_text()
-assert t.count('versionName = "1.2.209"')==1
-g.write_text(t.replace('versionName = "1.2.209"','versionName = "1.2.210"'))
-print('V149: bounded call and message connection operations; stale call cleanup; unchanged privacy and layout',flush=True)
-
-
-# V155: exact known-working 1.2.210 base, automatic video acknowledgement only.
-# No changes to startup, auth, audio transport, camera toggle, recording,
-# ordinary chat, permissions, UI styling, conference or signing.
-p=Path('app/src/main/assets/index.html')
-s=p.read_text()
-original=s
 a=s.index("case 'video-request':{",s.index('async function f1073Signal(p)'))
 b=s.index("case 'video-accept':",a)
 old=s[a:b]
@@ -3339,11 +3311,10 @@ new="""case 'video-request':{if(!f1073Sender()){await f1073Send('video-decline',
 """
 rep(old,new)
 rep("f1073Status('Waiting for video acceptance…');","f1073Status('Starting video…');")
-assert s.replace(new,old,1).replace("f1073Status('Starting video…');","f1073Status('Waiting for video acceptance…');",1)==original
 for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if 'async function f1073Signal(p)' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+ if any(k in raw for k in ('async function restoreLumzaSession','async function f1073Signal(p)','Login lookup timed out','Message connection timed out','const pollTicket={}')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
 p.write_text(s)
 t=g.read_text()
-assert t.count('versionName = "1.2.210"')==1
-g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.216"'))
-print('V155: exact 1.2.210 base; automatic video acknowledgement, no receiver camera capture',flush=True)
+assert t.count('versionName = "1.2.209"')==1
+g.write_text(t.replace('versionName = "1.2.209"','versionName = "1.2.217"'))
+print('V156: exact 1.2.209 base with bounded login and call checks, automatic video acknowledgement',flush=True)
