@@ -969,7 +969,7 @@ p=Path('app/src/main/assets/index.html')
 s=p.read_text()
 doc_js=r"""function v31DocumentCard(el,m){
  const owner=me.id,b=document.createElement('button'),name=m.media_name||'document',id=String(m.id);
- b.className='file-link';b.type='button';el.append(b);
+ b.className='file-link';b.type='button';b.title=name;el.classList.add('v160DocumentBubble');el.append(b);
  const isApk=/\.apk$/i.test(name);
  const allowed=()=>me?.id===owner&&activeConversation===m.conversation_id&&v31Allowed(owner,m);
  const bridge=window.LUMZAAndroid, native=!!bridge?.v128DocBegin;
@@ -980,19 +980,19 @@ doc_js=r"""function v31DocumentCard(el,m){
  const label=ext.length<=5?ext:'FILE';
  const formatSize=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
- icon.setAttribute('viewBox','0 0 40 48');icon.setAttribute('aria-hidden','true');icon.style.cssText='width:34px;height:42px;flex:none;display:block';
+ icon.setAttribute('viewBox','0 0 40 48');icon.setAttribute('aria-hidden','true');icon.style.cssText='width:28px;height:34px;flex:none;display:block';
  const glyph={APK:'#829baf',PDF:'#b05e61',ZIP:'#b49b63',XLSX:'#588e73',XLS:'#588e73',DOCX:'#6489ae',DOC:'#6489ae'}[label]||'#829baf';
  const svg=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
  icon.append(svg('path',{d:'M4 1H25L37 13V43Q37 47 33 47H8Q4 47 4 43Z',fill:glyph}),svg('path',{d:'M25 1V13H37Z',fill:'#d1dce5'}));
  const mark=svg('text',{x:'20',y:'33','font-size':label.length>4?'9':label.length>3?'10':'13','font-weight':'700','text-anchor':'middle',fill:'#fff'});mark.textContent=label;icon.append(mark);
- const info=document.createElement('span');info.style.cssText='display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;align-items:flex-start;text-align:left';
- const title=document.createElement('span');title.textContent=name;title.style.cssText='display:block;max-width:100%;overflow-wrap:anywhere;font-weight:600;font-size:14px;line-height:1.3;text-align:left';
- const detail=document.createElement('span');detail.style.cssText='display:block;font-size:12px;font-weight:400;opacity:.75;text-align:left';
- const action=document.createElementNS('http://www.w3.org/2000/svg','svg');action.setAttribute('viewBox','0 0 24 24');action.setAttribute('aria-hidden','true');action.style.cssText='width:20px;height:20px;flex:none;opacity:.85';
- const arrow=svg('path',{d:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'});action.append(arrow);
+ const info=document.createElement('span');info.style.cssText='display:flex;flex:1;min-width:0;flex-direction:column;gap:2px;align-items:flex-start;text-align:left';
+ const title=document.createElement('span');title.textContent=name;title.style.cssText='display:block;max-width:100%;overflow-wrap:anywhere;font-weight:500;font-size:13px;line-height:1.25;text-align:left';
+ const detail=document.createElement('span');detail.style.cssText='display:block;font-size:11px;font-weight:400;opacity:.75;text-align:left';
+ const action=document.createElementNS('http://www.w3.org/2000/svg','svg');action.setAttribute('viewBox','0 0 24 24');action.setAttribute('aria-hidden','true');action.style.cssText='width:18px;height:18px;flex:none;opacity:1;color:#fff';
+ const arrow=svg('path',{d:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',fill:'none',stroke:'#fff','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'});action.append(arrow);
  info.append(title,detail);b.append(icon,info,action);
  const paint=(status)=>{if(!bytes&&ready())try{bytes=Number(bridge.v159DocSize?.(owner,id,name))||0;}catch(_){}const downloaded=ready();detail.textContent=(bytes>0?formatSize(bytes)+' · ':'')+ext+(status?' · '+status:'');arrow.setAttribute('d',downloaded?'M5 12l4 4L19 6':'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4');b.setAttribute('aria-label',name+' · '+detail.textContent+' · '+(downloaded?(isApk?'Install':'Open'):(isApk?'Download and install':'Download')));};
- b.style.cssText='display:flex;align-items:center;gap:10px;max-width:100%;width:100%;padding:10px 12px;border:1px solid #6e91b2;border-radius:12px;background:#17436b;color:#fff;text-align:left;white-space:normal;cursor:pointer;box-sizing:border-box;direction:ltr';paint();
+ b.style.cssText='display:flex;align-items:center;gap:7px;max-width:100%;width:100%;padding:0;border:0;background:transparent;color:#fff;text-align:left;white-space:normal;cursor:pointer;box-sizing:border-box;direction:ltr';paint();
  void v31Get(owner,m).then(blob=>{if(blob?.size&&allowed()&&b.isConnected&&!b.disabled){bytes=blob.size;paint();}}).catch(()=>{});
  const to64=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=reject;reader.readAsDataURL(blob);});
  b.onclick=async e=>{
@@ -1288,7 +1288,11 @@ s+='''
 html body #messages[data-v132-loading="1"]:empty::before{content:"Loading messages…";display:block;padding:18px;text-align:center;color:#b5c3cb;font-size:13px}
 html body #sendMessage[aria-busy="true"]{opacity:.65}
 html body #activeChatPanel #messages .bubble button.file-link,html body #activeChatPanel #messages .bubble button.file-link span{color:#fff!important;text-decoration:none!important;text-shadow:none!important}
-html body #activeChatPanel #messages .bubble button.file-link{background:#17436b!important;border:1px solid #7196b8!important}
+html body #activeChatPanel #messages .bubble.v160DocumentBubble{box-sizing:border-box!important;width:fit-content!important;min-width:0!important;max-width:min(78vw,272px)!important;padding:7px 9px 5px!important;min-height:0!important;border-radius:12px!important;box-shadow:none!important}
+html body #activeChatPanel #messages .bubble.v160DocumentBubble>button.file-link{display:flex!important;align-items:center!important;gap:7px!important;min-width:0!important;max-width:100%!important;width:100%!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;outline:0;box-shadow:none!important;background:transparent!important;border-radius:0!important;color:#fff!important;text-align:left!important}
+html body #activeChatPanel #messages .bubble.v160DocumentBubble>button.file-link:focus-visible{outline:2px solid #fff;outline-offset:2px}
+html body #activeChatPanel #messages .bubble.v160DocumentBubble>button.file-link svg{color:#fff!important;flex-shrink:0!important}
+html body #activeChatPanel #messages .bubble.v160DocumentBubble>small{margin-top:3px!important;font-size:11px!important;line-height:1.2!important}
 </style>
 '''
 for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
@@ -3813,5 +3817,5 @@ rep(anchor,native+anchor)
 p.write_text(s)
 t=g.read_text()
 assert t.count('versionName = "1.2.218"')==1
-g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.221"'))
+g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.222"'))
 print('V158 revised: exclusive normal/selection headers, WhatsApp icon order, compact supported menus',flush=True)
