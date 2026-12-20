@@ -1827,3 +1827,24 @@ t=g.read_text()
 assert t.count('versionName = "1.2.199"')==1
 g.write_text(t.replace('versionName = "1.2.199"','versionName = "1.2.200"'))
 print('V139: natural face-to-face front-camera preview for both peers, no transmitted-video flip',flush=True)
+
+
+# V140: preserve the small self-preview presentation from 1.2.199.
+# The user reports that this view is correct and only the enlarged self-view
+# needs the natural face-to-face orientation introduced in V139.
+# Size is a layout state, not a change to the captured/transmitted stream.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep('#callOverlay video.v136FrontPreview,#f1093CallStrip video.v136FrontPreview,#f1118PipView video.v136FrontPreview{scale:1 1!important}',
+    '''#callOverlay video.v136FrontPreview,#f1093CallStrip video.v136FrontPreview,#f1118PipView video.v136FrontPreview{scale:-1 1!important}
+html body #callOverlay.f1073Swap.f1055Video:not(.f1055Incoming) #localCallVideo.v136FrontPreview{scale:1 1!important;transform:scaleX(1)!important;transform-origin:center center!important;backface-visibility:hidden}
+''')
+# Honor the explicit facing marker after a camera switch, even if WebView
+# reports stale capture constraints. Do not apply camera styling to screen share.
+rep("const raw=settings.facingMode||constraints.facingMode||'';",
+    "const raw=localTrack.f1125Facing||settings.facingMode||constraints.facingMode||'';")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.200"')==1
+g.write_text(t.replace('versionName = "1.2.200"','versionName = "1.2.201"'))
+print('V140: retain known small self-preview, isolate natural orientation to enlarged self-view; no remote video change',flush=True)
