@@ -975,8 +975,25 @@ doc_js=r"""function v31DocumentCard(el,m){
  const bridge=window.LUMZAAndroid, native=!!bridge?.v128DocBegin;
  const key=()=>v31Persist(owner,m)?id:id+'-'+Math.random().toString(36).slice(2);
  const ready=()=>native&&v31Persist(owner,m)&&!!bridge.v130DocReady?.(owner,id,name);
- const paint=(status)=>{b.textContent='';const title=document.createElement('span');title.textContent='📄 '+name;title.style.cssText='display:block;overflow-wrap:anywhere;font-weight:600';b.append(title);const detail=document.createElement('span');detail.textContent=status||(ready()?(isApk?'✓ Downloaded · Install':'✓ Downloaded · Open'):(isApk?'↓ Download & Install':'↓ Download'));detail.style.cssText='display:block;font-size:12px;margin-top:5px;opacity:.85';b.append(detail);};
- b.style.cssText='display:block;max-width:100%;width:100%;padding:10px 12px;border:1px solid #6e91b2;border-radius:10px;background:#17436b;color:#fff;text-align:left;white-space:normal;cursor:pointer';paint();
+ let bytes=0;
+ const ext=(name.match(/\.([a-z0-9]{1,8})$/i)?.[1]||'FILE').toUpperCase();
+ const label=ext.length<=5?ext:'FILE';
+ const formatSize=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
+ const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ icon.setAttribute('viewBox','0 0 40 48');icon.setAttribute('aria-hidden','true');icon.style.cssText='width:34px;height:42px;flex:none;display:block';
+ const glyph={APK:'#829baf',PDF:'#b05e61',ZIP:'#b49b63',XLSX:'#588e73',XLS:'#588e73',DOCX:'#6489ae',DOC:'#6489ae'}[label]||'#829baf';
+ const svg=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
+ icon.append(svg('path',{d:'M4 1H25L37 13V43Q37 47 33 47H8Q4 47 4 43Z',fill:glyph}),svg('path',{d:'M25 1V13H37Z',fill:'#d1dce5'}));
+ const mark=svg('text',{x:'20',y:'33','font-size':label.length>4?'9':label.length>3?'10':'13','font-weight':'700','text-anchor':'middle',fill:'#fff'});mark.textContent=label;icon.append(mark);
+ const info=document.createElement('span');info.style.cssText='display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;align-items:flex-start;text-align:left';
+ const title=document.createElement('span');title.textContent=name;title.style.cssText='display:block;max-width:100%;overflow-wrap:anywhere;font-weight:600;font-size:14px;line-height:1.3;text-align:left';
+ const detail=document.createElement('span');detail.style.cssText='display:block;font-size:12px;font-weight:400;opacity:.75;text-align:left';
+ const action=document.createElementNS('http://www.w3.org/2000/svg','svg');action.setAttribute('viewBox','0 0 24 24');action.setAttribute('aria-hidden','true');action.style.cssText='width:20px;height:20px;flex:none;opacity:.85';
+ const arrow=svg('path',{d:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'});action.append(arrow);
+ info.append(title,detail);b.append(icon,info,action);
+ const paint=(status)=>{if(!bytes&&ready())try{bytes=Number(bridge.v159DocSize?.(owner,id,name))||0;}catch(_){}const downloaded=ready();detail.textContent=(bytes>0?formatSize(bytes)+' · ':'')+ext+(status?' · '+status:'');arrow.setAttribute('d',downloaded?'M5 12l4 4L19 6':'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4');b.setAttribute('aria-label',name+' · '+detail.textContent+' · '+(downloaded?(isApk?'Install':'Open'):(isApk?'Download and install':'Download')));};
+ b.style.cssText='display:flex;align-items:center;gap:10px;max-width:100%;width:100%;padding:10px 12px;border:1px solid #6e91b2;border-radius:12px;background:#17436b;color:#fff;text-align:left;white-space:normal;cursor:pointer;box-sizing:border-box;direction:ltr';paint();
+ void v31Get(owner,m).then(blob=>{if(blob?.size&&allowed()&&b.isConnected&&!b.disabled){bytes=blob.size;paint();}}).catch(()=>{});
  const to64=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=reject;reader.readAsDataURL(blob);});
  b.onclick=async e=>{
   e.stopPropagation();if(b.disabled||!allowed())return;b.disabled=true;
@@ -999,6 +1016,7 @@ doc_js=r"""function v31DocumentCard(el,m){
    }
    if(!allowed())return;
    if(!native){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);return;}
+   bytes=blob.size;
    if(!blob.size||blob.size>50*1024*1024)throw Error('File must be 50 MB or smaller');
    token=bridge.v128DocBegin(owner,fileKey,name,blob.size,v31Persist(owner,m));
    if(!token)throw Error('Could not prepare document');
@@ -1078,6 +1096,11 @@ native=r"""    private data class V128Doc(val owner:String,val temporary:java.io
         if(!v128Allowed(owner))return false
         val file=v128File(owner,key,name)?:return false
         return file.isFile&&file.length()>0
+    }
+    @JavascriptInterface fun v159DocSize(owner:String,key:String,name:String):Long {
+        if(!v128Allowed(owner))return 0L
+        val file=v128File(owner,key,name)?:return 0L
+        return if(file.isFile)file.length() else 0L
     }
     @JavascriptInterface fun v128DocOpen(owner:String,key:String,name:String):Boolean {
         if(!v128Allowed(owner))return false
@@ -3790,5 +3813,5 @@ rep(anchor,native+anchor)
 p.write_text(s)
 t=g.read_text()
 assert t.count('versionName = "1.2.218"')==1
-g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.220"'))
+g.write_text(t.replace('versionName = "1.2.218"','versionName = "1.2.221"'))
 print('V158 revised: exclusive normal/selection headers, WhatsApp icon order, compact supported menus',flush=True)
