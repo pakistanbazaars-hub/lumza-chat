@@ -1877,3 +1877,64 @@ t=g.read_text()
 assert t.count('versionName = "1.2.202"')==1
 g.write_text(t.replace('versionName = "1.2.202"','versionName = "1.2.203"'))
 print('V142: small local camera uses same single reflection as user-tested enlarged preview',flush=True)
+
+
+
+# V143: explicit camera on/off confirmation for direct and conference video calls.
+# Keep the existing track toggle, signaling, hold handling and audio behavior.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("controls.append(cam);const flip=btn('Switch Camera',()=>void v107SwitchCamera(s,flip));",
+    "cam.dataset.v143Camera='1';cam.v143State=()=>s.stream.getVideoTracks().some(t=>t.enabled&&t.readyState==='live');cam.v143Call=()=>live(s)?s:null;controls.append(cam);const flip=btn('Switch Camera',()=>void v107SwitchCamera(s,flip));")
+s+=r'''
+<style id="v143CameraMenuStyle">
+#v143CameraMenu{position:fixed;inset:auto 0 max(86px,calc(env(safe-area-inset-bottom) + 72px)) 0;margin:0 auto;width:min(280px,calc(100vw - 32px));box-sizing:border-box;border:1px solid #536171;border-radius:16px;padding:14px;color:#fff;background:#202832;box-shadow:0 6px 30px #0008;z-index:2147483647}
+#v143CameraMenu::backdrop{background:transparent}
+#v143CameraMenu .v143Title{font-size:14px;font-weight:700;margin:0 0 10px}
+#v143CameraMenu button{display:block;width:100%;min-height:44px;border:0;border-radius:10px;font-size:16px;font-weight:700;touch-action:manipulation;margin:0}
+#v143CameraAction{background:#b62d40;color:#fff}
+#v143CameraAction[data-on="0"]{background:#167747;color:#fff}
+#v143CameraCancel{background:transparent;color:#dce3eb;margin-top:4px!important}
+</style>
+<script id="v143CameraMenuScript">
+(()=>{
+ const menu=document.createElement('dialog');
+ menu.id='v143CameraMenu';
+ menu.setAttribute('aria-label','Camera settings');
+ const title=document.createElement('div');title.className='v143Title';title.textContent='Camera';
+ const action=document.createElement('button');action.type='button';action.id='v143CameraAction';
+ const cancel=document.createElement('button');cancel.type='button';cancel.id='v143CameraCancel';cancel.textContent='Cancel';
+ menu.append(title,action,cancel);document.body.append(menu);
+ let pending=null,replaying=null;
+ const isDirect=b=>b.id==='f1055Camera';
+ const call=b=>isDirect(b)?(activeCall?.id||null):b.v143Call?.();
+ const state=b=>isDirect(b)?!!localStream?.getVideoTracks().some(t=>t.enabled&&t.readyState==='live'):!!b.v143State?.();
+ const allowed=b=>b.isConnected&&!b.disabled&&!!call(b)&&(!isDirect(b)||!window.v124Held?.());
+ function close(){pending=null;if(menu.open)menu.close();}
+ cancel.onclick=close;
+ menu.addEventListener('cancel',close);
+ menu.addEventListener('click',e=>{if(e.target===menu){const r=menu.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ action.onclick=()=>{
+  const p=pending;close();
+  if(!p||!allowed(p.b)||call(p.b)!==p.call||state(p.b)!==p.on)return;
+  replaying=p.b;
+  try{p.b.click();}finally{replaying=null;}
+ };
+ document.addEventListener('click',e=>{
+  const b=e.target?.closest?.('#f1055Camera,[data-v143-camera="1"]');
+  if(!b||b===replaying)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!allowed(b))return;
+  const on=state(b);pending={b,call:call(b),on};
+  action.dataset.on=on?'1':'0';action.textContent=on?'Camera Off':'Camera On';
+  if(!menu.open)menu.showModal();
+ },true);
+ setInterval(()=>{if(pending&&(!allowed(pending.b)||call(pending.b)!==pending.call||state(pending.b)!==pending.on))close();},250);
+})();
+</script>
+'''
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.203"')==1
+g.write_text(t.replace('versionName = "1.2.203"','versionName = "1.2.204"'))
+print('V143: camera button opens explicit On/Off option; preserve existing media toggles',flush=True)
