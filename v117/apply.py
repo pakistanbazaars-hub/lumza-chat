@@ -2634,3 +2634,397 @@ t=g.read_text()
 assert t.count('versionName = "1.2.206"')==1
 g.write_text(t.replace('versionName = "1.2.206"','versionName = "1.2.207"'))
 print('V146: unified dual-call controls, in-band hold, all-party media-confirmed conference cutover',flush=True)
+
+
+
+# V147: opt-in voice typing only inside the existing private Call Chat.
+# The call's outgoing audio toggle stays independent. A clone of the existing
+# local microphone feeds the Android recognition service through a PCM pipe.
+# No new backend, chat protocol, call negotiation or signing changes.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+# Install controls within this closure, reusing its authenticated call channel
+# and existing submission handler, not the persistent ordinary chat sender.
+anchor="const strip=make('div');strip.id='f1093CallStrip';"
+voice_js=r"""
+// V147 Call Chat voice typing. Do not share the remote audio or open a second
+// call. Stop on a different call, hidden chat, hold, lock or background.
+const v147Bar=make('div');v147Bar.id='v147CallVoiceBar';
+const v147Audio=make('button','Call Audio ON');v147Audio.type='button';v147Audio.id='v147CallAudio';
+const v147Voice=make('button','Voice Typing OFF');v147Voice.type='button';v147Voice.id='v147CallVoice';
+const v147Lang=make('select');v147Lang.id='v147CallLanguage';v147Lang.setAttribute('aria-label','Voice typing language');
+for(const [value,label] of [['ur-PK','اردو'],['en-US','English'],['roman','Roman Urdu'],['mixed','Urdu + English']]){const option=make('option',label);option.value=value;v147Lang.append(option);}
+v147Lang.value='roman';
+const v147Status=make('div');v147Status.id='v147VoiceStatus';v147Status.setAttribute('role','status');v147Status.hidden=true;
+v147Bar.append(v147Audio,v147Voice,v147Lang,v147Status);chat.insertBefore(v147Bar,form);
+let v147Session=null,v147Starting=false;
+const v147Bridge=()=>window.LUMZAAndroid;
+function v147Visible(){return callMode&&activeChatCall()&&!document.hidden&&!f1077Minimized&&!overlay.classList.contains('hidden')&&!window.v124Held?.()&&!window.v144HasSecond?.()&&!window.f1081Conference?.state&&!(v147Bridge()?.isBiometricLockEnabled?.()&&!v147Bridge()?.isBiometricUnlocked?.());}
+function v147Live(x){return v147Session===x&&v147Visible()&&activeCall?.id===x.callId&&uid()===x.owner&&localStream===x.source&&x.track.readyState==='live';}
+function v147Paint(){
+ const tracks=localStream?.getAudioTracks()||[],on=tracks.some(t=>t.enabled);
+ v147Bar.hidden=!callMode||!activeChatCall();
+ v147Audio.disabled=!v147Visible()||!tracks.length;
+ v147Audio.textContent=on?'Call Audio ON':'Call Audio OFF';v147Audio.classList.toggle('off',!on);v147Audio.setAttribute('aria-pressed',String(!on));
+ v147Voice.disabled=!v147Visible()||!remoteReady||v147Starting;
+ v147Voice.textContent=v147Session?'Voice Typing ON':'Voice Typing OFF';v147Voice.classList.toggle('on',!!v147Session);v147Voice.setAttribute('aria-pressed',String(!!v147Session));
+ v147Lang.disabled=!!v147Session||v147Starting;
+}
+v147Audio.onclick=()=>{if(v147Visible()){$('f1055Mute')?.click();v147Paint();}};
+function v147Roman(text){
+ // Approximate, local Urdu-to-Latin rendering. English words are unchanged.
+ const words={'میں':'main','مجھ':'mujh','مجھے':'mujhe','میرا':'mera','میری':'meri','میرے':'mere','ہم':'hum','آپ':'aap','تم':'tum','وہ':'woh','یہ':'yeh','ہے':'hai','ہیں':'hain','ہوں':'hun','ہو':'ho','تھا':'tha','تھی':'thi','تھے':'thay','کیا':'kya','کیوں':'kyun','کیسے':'kaise','کہاں':'kahan','کب':'kab','کون':'kaun','نہیں':'nahi','جی':'ji','ہاں':'haan','اور':'aur','یا':'ya','اگر':'agar','تو':'to','کہ':'ke','کے':'ke','کا':'ka','کی':'ki','کو':'ko','سے':'se','پر':'par','بھی':'bhi','اب':'ab','ابھی':'abhi','پھر':'phir','بعد':'baad','پہلے':'pehle','آج':'aaj','کل':'kal','آؤ':'aao','آنا':'aana','آیا':'aaya','آ':'aa','جانا':'jana','جاؤں':'jaun','جا':'ja','گا':'ga','گی':'gi','گے':'ge','کرو':'karo','کر':'kar','کرنا':'karna','رہا':'raha','رہی':'rahi','رہے':'rahe','بہت':'bohat','اچھا':'acha','ٹھیک':'theek','شکریہ':'shukriya','سلام':'salam','السلام':'assalam','علیکم':'alaikum','والیکم':'walaikum','وقت':'waqt','بات':'baat','کام':'kaam','کال':'call','میسج':'message','ویڈیو':'video','آڈیو':'audio','لنچ':'lunch','آفس':'office','گھر':'ghar','وہاں':'wahan','یہاں':'yahan','چلو':'chalo','چاہیے':'chahiye','چاہتا':'chahta','چاہتی':'chahti','دینا':'dena','دے':'de','دو':'do','لو':'lo','لیے':'liye','ساتھ':'saath','صبح':'subah','رات':'raat','دن':'din','چار':'chaar','سیکنڈ':'second','خود':'khud','بخود':'bakhud','بند':'band','کھانا':'khana','بول':'bol','بولنا':'bolna','سنو':'suno','سن':'sun','سمجھ':'samajh','سمجھا':'samjha','ضروری':'zaroori','ضرورت':'zaroorat','صحیح':'sahi','غلط':'ghalat','پہنچ':'pohanch','رہنمائی':'rehnumai','لیول':'level','شیٹ':'sheet','سائن':'sign'};
+ const letters={'ا':'a','آ':'aa','ب':'b','پ':'p','ت':'t','ٹ':'t','ث':'s','ج':'j','چ':'ch','ح':'h','خ':'kh','د':'d','ڈ':'d','ذ':'z','ر':'r','ڑ':'r','ز':'z','ژ':'zh','س':'s','ش':'sh','ص':'s','ض':'z','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'q','ک':'k','گ':'g','ل':'l','م':'m','ن':'n','ں':'n','و':'o','ہ':'h','ھ':'h','ی':'i','ے':'e','ء':'','ئ':'i','ؤ':'o','ي':'i','ك':'k','ه':'h','َ':'a','ِ':'i','ُ':'u','ّ':'','ْ':'','ٰ':'a'};
+ return text.replace(/[\u0621-\u065f\u0670-\u06d3]+/g,w=>words[w]??Array.from(w).map(c=>letters[c]??c).join('')).replace(/،/g,',').replace(/۔/g,'.');
+}
+const v147Format=(x,t)=>x.lang==='roman'||x.lang==='mixed'?v147Roman(t):t;
+function v147Draft(x){return v147Format(x,[...x.parts,x.partial].filter(Boolean).join(' ').trim()).slice(0,2000);}
+function v147Show(x,status){if(!v147Live(x))return;input.value=v147Draft(x);v147Status.textContent=status;v147Status.hidden=false;}
+function v147Stop(reason='',keep=true){
+ const x=v147Session;v147Session=null;
+ if(x){
+  if(x.token)try{v147Bridge()?.v147SpeechStop(x.owner,x.token);}catch(_){}
+  clearInterval(x.poll);try{x.node.onaudioprocess=null;x.node.disconnect();x.mic.disconnect();x.gain.disconnect();}catch(_){}
+  try{x.track.stop();void x.ctx.close();}catch(_){}
+  if(keep&&uid()===x.owner&&activeCall?.id===x.callId&&v147Draft(x)&&!x.sending)input.value=v147Draft(x);
+ }
+ input.readOnly=false;v147Status.hidden=!reason;v147Status.textContent=reason;v147Paint();
+}
+function v147BeginPhrase(x){
+ if(!v147Live(x)||x.token||x.finishing)return false;
+ x.token=crypto.randomUUID();x.ready=false;x.nativeDone=false;x.ending=false;x.segmented=false;x.seenSpeech=false;x.startedAt=Date.now();x.partial='';x.pending=[];
+ const lang=x.lang==='en-US'?'en-US':'ur-PK';
+ let ok=false;try{ok=v147Bridge()?.v147SpeechStart(x.owner,x.token,lang,16000,x.lang==='mixed')===true;}catch(_){}
+ if(!ok){v147Stop('Voice typing is not supported by this phone’s speech service.');return false;}
+ return true;
+}
+function v147Pcm(x,bytes){
+ if(!v147Live(x)||!x.token||x.nativeDone||x.ending)return;
+ if(!x.ready){if(x.pending.length<25)x.pending.push(bytes);else v147Stop('Speech service did not start. Try again.');return;}
+ try{if(!v147Bridge().v147SpeechPcm(x.owner,x.token,bytes))v147Stop('Speech service unavailable. Draft retained.');}catch(_){v147Stop('Speech service unavailable. Draft retained.');}
+}
+function v147FinishPhrase(x){
+ if(!v147Live(x)||x.finishing||!x.lastVoice)return;
+ x.finishing=true;
+ if(!x.token||x.nativeDone){void v147SendPhrase(x);return;}
+ x.ending=true;x.finalDeadline=Date.now()+9000;
+ try{if(!v147Bridge().v147SpeechEnd(x.owner,x.token))v147Stop('Could not finalize speech. Draft retained.');}catch(_){v147Stop('Could not finalize speech. Draft retained.');}
+ v147Show(x,'Finalizing message…');
+}
+async function v147SendPhrase(x){
+ if(!v147Live(x)||x.sending)return;
+ // Do not auto-send unconfirmed partial results on recognition errors.
+ if(x.partial.trim()){v147Stop('Speech was not finalized. Review the draft and press Send.');return;}
+ const text=v147Draft(x);
+ if(!text){v147ResetPhrase(x);return;}
+ if(!remoteReady||sending||channelPeer!==x.callId){v147Stop('Call Chat unavailable. Draft retained.');return;}
+ x.sending=true;input.value=text;v147Show(x,'Sending…');
+ try{
+  await form.onsubmit(new Event('submit',{cancelable:true}));
+  if(!v147Live(x))return;
+  if(input.value.trim()){x.sending=false;v147Stop('Message not sent. Draft retained.');return;}
+  v147ResetPhrase(x);v147Show(x,'Listening · 4 seconds to send');
+ }catch(_){if(v147Live(x)){x.sending=false;v147Stop('Message not sent. Draft retained.');}}
+}
+function v147ResetPhrase(x){
+ if(x.token)try{v147Bridge().v147SpeechStop(x.owner,x.token);}catch(_){}
+ x.token=null;x.parts=[];x.partial='';x.pending=[];x.finishing=false;x.sending=false;x.nativeDone=false;x.ending=false;x.lastVoice=0;x.finalDeadline=0;x.pre=[];x.preVoice=0;input.value='';
+}
+function v147Events(x){
+ if(!v147Live(x)){if(v147Session===x)v147Stop('',false);return;}
+ if(x.token){
+  let events=[];try{events=JSON.parse(v147Bridge().v147SpeechPoll(x.owner,x.token)||'[]');}catch(_){v147Stop('Speech service unavailable. Draft retained.');return;}
+  for(const event of events){
+   if(!v147Live(x))return;
+   if(event.kind==='ready'){x.ready=true;for(const b of x.pending.splice(0))v147Pcm(x,b);}
+   else if(event.kind==='partial'){x.partial=String(event.text||'');v147Show(x,'Listening · 4 seconds to send');}
+   else if(event.kind==='segment'){if(event.text)x.parts.push(String(event.text));x.partial='';x.segmented=true;v147Show(x,'Listening · 4 seconds to send');}
+   else if(event.kind==='final'){
+    if(!x.segmented&&event.text)x.parts.push(String(event.text));
+    x.partial='';x.nativeDone=true;v147Show(x,'Listening · 4 seconds to send');
+    if(x.finishing){void v147SendPhrase(x);return;}
+   }else if(event.kind==='error'){
+    v147Stop('Speech recognition paused ('+String(event.text||'unavailable')+'). Draft retained.');return;
+   }
+  }
+ }
+ if(x.ending&&Date.now()>x.finalDeadline){v147Stop('Speech finalization timed out. Draft retained.');return;}
+ if(x.lastVoice&&!x.finishing&&Date.now()-x.lastVoice>=4000){v147FinishPhrase(x);return;}
+ if(x.lastVoice&&!x.finishing&&x.parts.length&&v147Draft(x).length>=1900){v147Stop('Message length limit. Review and send the draft.');return;}
+ if(x.lastVoice&&!x.finishing&&Date.now()-x.startedAt>90000){v147Stop('Long message paused. Review and send the draft.');return;}
+ if(x.lastVoice&&!x.finishing&&x.partial.trim()||x.lastVoice&&!x.finishing&&x.parts.length){
+  const remaining=Math.max(1,Math.ceil((4000-(Date.now()-x.lastVoice))/1000));
+  v147Status.textContent=Date.now()-x.lastVoice<250?'Listening…':'Auto Send in '+remaining+'s';
+ }
+}
+function v147Encode(samples,sampleRate){
+ const ratio=sampleRate/16000,n=Math.floor(samples.length/ratio),bytes=new Uint8Array(n*2),view=new DataView(bytes.buffer);let rms=0;
+ for(let i=0;i<n;i++){const start=Math.floor(i*ratio),end=Math.max(start+1,Math.floor((i+1)*ratio));let v=0;for(let j=start;j<end&&j<samples.length;j++)v+=samples[j];v/=end-start;v=Math.max(-1,Math.min(1,v));rms+=v*v;view.setInt16(i*2,v<0?v*32768:v*32767,true);}
+ return {data:btoa(String.fromCharCode(...bytes)),rms:Math.sqrt(rms/Math.max(1,n)),ms:n/16};
+}
+async function v147Start(){
+ if(v147Starting||v147Session||!v147Visible()||!remoteReady)return;
+ if(input.value.trim()){v147Status.hidden=false;v147Status.textContent='Send or clear the current draft first.';return;}
+ const bridge=v147Bridge();
+ if(!bridge?.v147SpeechSupported?.()){v147Status.hidden=false;v147Status.textContent='Voice typing needs Android 13+ and a compatible speech service.';return;}
+ const source=localStream,original=source?.getAudioTracks().find(t=>t.readyState==='live');
+ if(!original)return;
+ const callId=activeCall.id,owner=uid();v147Starting=true;v147Paint();
+ let track,ctx;
+ try{
+  track=original.clone();track.enabled=true;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  ctx=new AC({sampleRate:16000});
+  await ctx.resume();
+  if(!v147Visible()||activeCall?.id!==callId||uid()!==owner||localStream!==source)throw Error('Call changed');
+  const mic=ctx.createMediaStreamSource(new MediaStream([track])),node=ctx.createScriptProcessor(2048,1,1),gain=ctx.createGain();
+  gain.gain.value=0;mic.connect(node);node.connect(gain);gain.connect(ctx.destination);
+  const x={callId,owner,source,track,ctx,mic,node,gain,lang:v147Lang.value,token:null,parts:[],partial:'',pre:[],preVoice:0,lastVoice:0,pending:[],finishing:false,sending:false,nativeDone:false};
+  v147Session=x;input.readOnly=true;v147Show(x,'Listening · 4 seconds to send');
+  node.onaudioprocess=e=>{
+   if(!v147Live(x)||x.finishing||x.sending)return;
+   const chunk=v147Encode(e.inputBuffer.getChannelData(0),ctx.sampleRate),now=Date.now();
+   // Require multiple voiced frames to reject isolated clicks; retain a short
+   // lead-in so the first word is not lost. Echo cancellation is from the call.
+   const voiced=chunk.rms>0.012;
+   if(!x.token||x.nativeDone){
+    x.pre.push(chunk.data);while(x.pre.length>Math.ceil(450/chunk.ms))x.pre.shift();
+    x.preVoice=voiced?x.preVoice+chunk.ms:0;
+    if(x.preVoice<100)return;
+    if(x.nativeDone&&x.token){try{bridge.v147SpeechStop(x.owner,x.token);}catch(_){}x.token=null;x.nativeDone=false;x.partial='';}
+    if(!v147BeginPhrase(x))return;
+    x.lastVoice=now;for(const b of x.pre.splice(0))v147Pcm(x,b);x.preVoice=0;
+   }else{if(voiced)x.lastVoice=now;v147Pcm(x,chunk.data);}
+  };
+  x.poll=setInterval(()=>v147Events(x),150);
+ }catch(e){try{track?.stop();void ctx?.close();}catch(_){}v147Stop('Voice typing could not start.');}
+ finally{v147Starting=false;v147Paint();}
+}
+v147Voice.onclick=()=>{if(v147Session)v147Stop('Voice typing OFF · draft retained');else void v147Start();};
+const v147OriginalSubmit=form.onsubmit;
+form.onsubmit=async e=>{if(v147Session&&!v147Session.sending)v147Stop('',true);return v147OriginalSubmit(e);};
+send.addEventListener('click',()=>{if(v147Session&&!v147Session.sending)v147Stop('',true);});
+const v147Refresh=()=>{if(v147Session&&!v147Live(v147Session))v147Stop('',false);v147Paint();};
+setInterval(v147Refresh,200);
+document.addEventListener('visibilitychange',v147Refresh);
+window.addEventListener('pagehide',()=>v147Stop('',false));
+"""
+# The existing form handler is already installed at this point.
+assert s.count(anchor)==1
+s=s.replace(anchor,voice_js+'\n'+anchor,1)
+# Stop synchronously on leaving the chat or clearing the current call.
+rep("function setCallMode(on){callMode=!!on&&activeChatCall();",
+    "function setCallMode(on){if(!on&&typeof v147Session!=='undefined'&&v147Session)v147Stop('',false);callMode=!!on&&activeChatCall();")
+# Scoped CSS only, no global or ordinary-chat styles.
+s+=r'''
+<style id="v147CallVoiceStyle">
+#v147CallVoiceBar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;align-items:center;background:#152830e8;border-radius:12px;padding:5px;direction:ltr}
+#v147CallVoiceBar[hidden],#v147CallVoiceBar [hidden]{display:none!important}
+#v147CallVoiceBar button,#v147CallVoiceBar select{font-size:11px;line-height:1.25;font-weight:700;border-radius:9px;border:1px solid #52676d;background:#2a3c44;color:#fff;min-width:0;min-height:38px;padding:4px 5px;white-space:normal}
+#v147CallAudio.off{background:#74323b!important;border-color:#b9616a!important}
+#v147CallVoice.on{background:#126345!important;border-color:#50c68d!important}
+#v147CallVoiceBar button:disabled{opacity:.45}
+#v147VoiceStatus{grid-column:1/-1;color:#a7f3cd;font-size:11px;line-height:1.2;padding:2px 5px;text-align:left}
+#v147CallLanguage{max-width:105px}
+#f1093CallChat.f1100Passive #v147CallVoiceBar{display:none!important}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v147BeginPhrase' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+# Android recognition bridge with bounded in-memory PCM queue. No voice file
+# or recording storage is created; Android's selected speech provider may
+# process the user's speech according to its own settings.
+p=Path('app/src/main/java/com/lumza/app/V147CallSpeech.kt')
+p.write_text(r'''
+package com.lumza.app
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
+
+internal class V147CallSpeech(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var current: Session? = null
+    private class Session(val owner: String, val token: String) {
+        val events = ConcurrentLinkedQueue<JSONObject>()
+        val audio = ArrayBlockingQueue<ByteArray>(64)
+        @Volatile var closed = false
+        @Volatile var ending = false
+        @Volatile var ready = false
+        var recognizer: SpeechRecognizer? = null
+        var read: ParcelFileDescriptor? = null
+        var write: ParcelFileDescriptor? = null
+        var writer: Thread? = null
+        var segmented = false
+        var terminal = false
+    }
+    fun supported(): Boolean = Build.VERSION.SDK_INT >= 33 &&
+        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+    private fun push(s: Session, kind: String, text: String = "") {
+        if (current !== s || s.closed) return
+        if (s.events.size >= 128) { s.events.clear(); s.events.add(JSONObject().put("kind","error").put("text","buffer overflow")); return }
+        s.events.add(JSONObject().put("kind",kind).put("text",text.take(2000)))
+    }
+    private fun valid(s: Session, owner: String, token: String) =
+        !s.closed && s.owner == owner && s.token == token
+    fun start(owner: String, token: String, language: String, rate: Int, mixed: Boolean): Boolean {
+        if (!supported() || rate != 16000 || language !in setOf("ur-PK","en-US") ||
+            !token.matches(Regex("[0-9a-fA-F-]{36}"))) return false
+        val s = Session(owner,token)
+        main.post {
+            dispose(current)
+            current = s
+            try {
+                val pipe = ParcelFileDescriptor.createPipe()
+                s.read = pipe[0]; s.write = pipe[1]
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                s.recognizer = recognizer
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE,language)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
+                    .putExtra("android.speech.extra.AUDIO_SOURCE",pipe[0])
+                    .putExtra("android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT",1)
+                    .putExtra("android.speech.extra.AUDIO_SOURCE_ENCODING",2)
+                    .putExtra("android.speech.extra.AUDIO_SOURCE_SAMPLING_RATE",rate)
+                    .putExtra("android.speech.extra.SEGMENTED_SESSION","android.speech.extra.AUDIO_SOURCE")
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,4000L)
+                if (mixed && Build.VERSION.SDK_INT >= 34) {
+                    intent.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION",true)
+                    intent.putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH","balanced")
+                    intent.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES",arrayListOf("ur-PK","en-US"))
+                }
+                recognizer.setRecognitionListener(object: RecognitionListener {
+                    private fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    private fun active() = current === s && !s.closed && !s.terminal
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onPartialResults(partialResults: Bundle?) { if(active()) push(s,"partial",text(partialResults)) }
+                    override fun onSegmentResults(segmentResults: Bundle) {
+                        if(active()){s.segmented=true;push(s,"segment",text(segmentResults))}
+                    }
+                    override fun onEndOfSegmentedSession() { if(active()){push(s,"final");s.terminal=true;closeWriter(s)} }
+                    override fun onResults(results: Bundle?) {
+                        if(active()){push(s,"final",if(s.segmented) "" else text(results));s.terminal=true;closeWriter(s)}
+                    }
+                    override fun onError(error: Int) { if(active()){push(s,"error",error.toString());s.terminal=true;closeWriter(s)} }
+                })
+                val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+                s.writer=Thread({
+                    try {
+                        out.use { stream ->
+                            while (!s.closed) {
+                                val bytes=s.audio.poll(250,TimeUnit.MILLISECONDS)
+                                if(bytes==null){if(s.ending)break;continue}
+                                if(bytes.isEmpty())break
+                                stream.write(bytes)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        if(!s.closed&&!s.ending&&!s.terminal)main.post { if(current===s&&!s.closed&&!s.terminal){push(s,"error","audio pipe unavailable");s.terminal=true} }
+                    }
+                },"LumzaCallSpeech").apply { isDaemon=true;start() }
+                recognizer.startListening(intent)
+                s.ready=true;push(s,"ready")
+                main.postDelayed({if(current===s&&!s.closed&&!s.terminal){push(s,"error","session timeout");s.terminal=true;closeWriter(s);runCatching{recognizer.cancel()}}},105000)
+            } catch (_: Exception) { push(s,"error","speech service unavailable");s.terminal=true;closeWriter(s) }
+        }
+        return true
+    }
+    fun pcm(owner: String, token: String, encoded: String): Boolean {
+        val s=current?:return false
+        if(!valid(s,owner,token)||!s.ready||s.ending||encoded.length>16000)return false
+        if(s.terminal)return true
+        return runCatching { val b=Base64.decode(encoded,Base64.DEFAULT); b.size in 2..8192 && b.size%2==0 && s.audio.offer(b) }.getOrDefault(false)
+    }
+    fun end(owner: String, token: String): Boolean {
+        val s=current?:return false
+        if(!valid(s,owner,token))return false
+        s.ending=true
+        if(!s.audio.offer(ByteArray(0))) { main.post { if(current===s&&!s.closed){push(s,"error","audio buffer full");s.terminal=true;closeWriter(s)} };return false }
+        main.postDelayed({if(current===s&&!s.closed&&!s.terminal)runCatching{s.recognizer?.stopListening()}},1800)
+        return true
+    }
+    fun poll(owner: String, token: String): String {
+        val s=current?:return "[]"
+        if(!valid(s,owner,token))return "[]"
+        val a=JSONArray()
+        repeat(64){val item=s.events.poll()?:return a.toString();a.put(item)}
+        return a.toString()
+    }
+    fun stop(owner: String,token: String) { main.post {val s=current;if(s!=null&&valid(s,owner,token))dispose(s)} }
+    fun shutdown() { if(Looper.myLooper()==Looper.getMainLooper())dispose(current) else main.post{dispose(current)} }
+    private fun closeWriter(s: Session) {
+        s.ending=true;s.audio.clear();s.audio.offer(ByteArray(0))
+        runCatching{s.write?.close()};s.write=null
+    }
+    private fun dispose(s: Session?) {
+        if(s==null)return
+        if(current===s)current=null
+        s.closed=true;closeWriter(s);runCatching{s.read?.close()};s.read=null
+        runCatching{s.recognizer?.cancel()};runCatching{s.recognizer?.destroy()};s.recognizer=null
+        s.events.clear()
+    }
+}
+''')
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+rep("    override fun onWindowFocusChanged","""    private val v147CallSpeech by lazy { V147CallSpeech(this) }
+    fun v147SpeechSupported(): Boolean = f1092TrustedPage && v147CallSpeech.supported()
+    fun v147SpeechStart(owner:String,token:String,language:String,rate:Int,mixed:Boolean):Boolean =
+        f1092ShareAllowed(owner) && f1130ActiveCall() && v147CallSpeech.start(owner,token,language,rate,mixed)
+    fun v147SpeechPcm(owner:String,token:String,pcm:String):Boolean =
+        f1092ShareAllowed(owner) && f1130ActiveCall() && v147CallSpeech.pcm(owner,token,pcm)
+    fun v147SpeechEnd(owner:String,token:String):Boolean =
+        f1092ShareAllowed(owner) && f1130ActiveCall() && v147CallSpeech.end(owner,token)
+    fun v147SpeechPoll(owner:String,token:String):String =
+        if(f1092ShareAllowed(owner)&&f1130ActiveCall())v147CallSpeech.poll(owner,token) else "[]"
+    fun v147SpeechStop(owner:String,token:String) { if(f1092ShareAllowed(owner))v147CallSpeech.stop(owner,token) }
+
+    override fun onWindowFocusChanged""")
+rep("override fun onDestroy() {\n        v124WatchPhone(false)",
+    "override fun onDestroy() {\n        v147CallSpeech.shutdown()\n        v124WatchPhone(false)")
+rep('    @JavascriptInterface fun v135HasPendingCallNavigation(): Boolean =',
+'''    @JavascriptInterface fun v147SpeechSupported():Boolean = (activity as? MainActivity)?.v147SpeechSupported()==true
+    @JavascriptInterface fun v147SpeechStart(owner:String,token:String,language:String,rate:Int,mixed:Boolean):Boolean =
+        (activity as? MainActivity)?.v147SpeechStart(owner,token,language,rate,mixed)==true
+    @JavascriptInterface fun v147SpeechPcm(owner:String,token:String,pcm:String):Boolean =
+        (activity as? MainActivity)?.v147SpeechPcm(owner,token,pcm)==true
+    @JavascriptInterface fun v147SpeechEnd(owner:String,token:String):Boolean =
+        (activity as? MainActivity)?.v147SpeechEnd(owner,token)==true
+    @JavascriptInterface fun v147SpeechPoll(owner:String,token:String):String =
+        (activity as? MainActivity)?.v147SpeechPoll(owner,token).orEmpty()
+    @JavascriptInterface fun v147SpeechStop(owner:String,token:String) { (activity as? MainActivity)?.v147SpeechStop(owner,token) }
+    @JavascriptInterface fun v135HasPendingCallNavigation(): Boolean =''')
+p.write_text(s)
+# Discover system speech service on Android 11+ without adding any permission.
+manifest=Path('app/src/main/AndroidManifest.xml')
+m=manifest.read_text()
+if 'android.speech.RecognitionService' not in m:
+    intent='<intent><action android:name="android.speech.RecognitionService" /></intent>'
+    if '</queries>' in m:m=m.replace('</queries>',intent+'</queries>',1)
+    else:m=re.sub(r'(<application\b)',lambda x:'<queries>'+intent+'</queries>\n    '+x.group(1),m,count=1)
+manifest.write_text(m)
+t=g.read_text()
+assert t.count('versionName = "1.2.207"')==1
+g.write_text(t.replace('versionName = "1.2.207"','versionName = "1.2.208"'))
+print('V147: opt-in call-chat voice typing with independent mute, four-second silence and Android speech bridge',flush=True)
