@@ -3360,3 +3360,34 @@ t=g.read_text()
 assert t.count('versionName = "1.2.213"')==1
 g.write_text(t.replace('versionName = "1.2.213"','versionName = "1.2.214"'))
 print('V153: only video request sender and receiver handlers changed; all other HTML identical',flush=True)
+
+
+# V154: bound the two reproduced startup hangs. No camera, call, chat,
+# cached-account permissions, registration validation or signing changes.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+a=s.index('(async function restoreLumzaSession(){')
+b=s.index('\n})();',a)+len('\n})();')
+old=s[a:b]
+new=old.replace("show('startupCard',false);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);",
+"""const startup=$('startupCard');startup.style.display='';
+ show('startupCard',!window.v25StartupOwner);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);
+ const retryStartup=()=>{if(!window.v25StartupOwner){startup.querySelector('p').textContent='Connection unavailable. Your existing account is safe.';show('startupCard',true);}window.v25StartupFailure?.();};""")
+new=new.replace("const {data,error}=await sb.auth.getSession();","const {data,error}=await v19Deadline(sb.auth.getSession(),8000,'Session connection timed out');")
+new=new.replace("console.warn('Existing LUMZA session found, but app data could not finish loading:',e);",
+"""console.warn('Existing LUMZA session found, but app data could not finish loading:',e);
+    if(e?.message==='Registration check timed out'){retryStartup();return;}""")
+new=new.replace("console.warn('LUMZA session restore failed:',e);",
+"""console.warn('LUMZA session restore failed:',e);
+  if(e?.message==='Session connection timed out'){retryStartup();return;}""")
+assert new!=old and new.count('retryStartup();return;')==2
+s=s[:a]+new+s[b:]
+rep("const {data:ready,error:registrationError}=await sb.rpc('lumza_fix71_ready');",
+    "const {data:ready,error:registrationError}=await v19Deadline(sb.rpc('lumza_fix71_ready').abortSignal(AbortSignal.timeout(7500)),8000,'Registration check timed out');")
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'async function restoreLumzaSession' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.214"')==1
+g.write_text(t.replace('versionName = "1.2.214"','versionName = "1.2.215"'))
+print('V154: bounded startup auth and registration check; preserve all existing media and messaging code',flush=True)
