@@ -2656,7 +2656,7 @@ const v147Lang=make('select');v147Lang.id='v147CallLanguage';v147Lang.setAttribu
 for(const [value,label] of [['ur-PK','اردو'],['en-US','English'],['roman','Roman Urdu'],['mixed','Urdu + English']]){const option=make('option',label);option.value=value;v147Lang.append(option);}
 v147Lang.value='roman';
 const v147Status=make('div');v147Status.id='v147VoiceStatus';v147Status.setAttribute('role','status');v147Status.hidden=true;
-v147Bar.append(v147Audio,v147Voice,v147Lang,v147Status);chat.insertBefore(v147Bar,form);
+v147Voice.title='Uses your phone speech recognition service; audio may be processed by that service.';v147Bar.append(v147Audio,v147Voice,v147Lang,v147Status);chat.insertBefore(v147Bar,form);
 let v147Session=null,v147Starting=false;
 const v147Bridge=()=>window.LUMZAAndroid;
 function v147Visible(){return callMode&&activeChatCall()&&!document.hidden&&!f1077Minimized&&!overlay.classList.contains('hidden')&&!window.v124Held?.()&&!window.v144HasSecond?.()&&!window.f1081Conference?.state&&!(v147Bridge()?.isBiometricLockEnabled?.()&&!v147Bridge()?.isBiometricUnlocked?.());}
@@ -2741,6 +2741,7 @@ function v147Events(x){
    else if(event.kind==='segment'){if(event.text)x.parts.push(String(event.text));x.partial='';x.segmented=true;v147Show(x,'Listening · 4 seconds to send');}
    else if(event.kind==='final'){
     if(!x.segmented&&event.text)x.parts.push(String(event.text));
+    else if(x.partial.trim()){v147Stop('Speech was not finalized. Review and send the draft.');return;}
     x.partial='';x.nativeDone=true;v147Show(x,'Listening · 4 seconds to send');
     if(x.finishing){void v147SendPhrase(x);return;}
    }else if(event.kind==='error'){
@@ -2870,7 +2871,7 @@ internal class V147CallSpeech(private val context: Context) {
         var write: ParcelFileDescriptor? = null
         var writer: Thread? = null
         var segmented = false
-        var terminal = false
+        @Volatile var terminal = false
     }
     fun supported(): Boolean = Build.VERSION.SDK_INT >= 33 &&
         runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
@@ -2998,11 +2999,12 @@ rep("    override fun onWindowFocusChanged","""    private val v147CallSpeech by
         f1092ShareAllowed(owner) && f1130ActiveCall() && v147CallSpeech.end(owner,token)
     fun v147SpeechPoll(owner:String,token:String):String =
         if(f1092ShareAllowed(owner)&&f1130ActiveCall())v147CallSpeech.poll(owner,token) else "[]"
-    fun v147SpeechStop(owner:String,token:String) { if(f1092ShareAllowed(owner))v147CallSpeech.stop(owner,token) }
+    fun v147SpeechStop(owner:String,token:String) { if(f1092TrustedPage)v147CallSpeech.stop(owner,token) }
 
     override fun onWindowFocusChanged""")
 rep("override fun onDestroy() {\n        v124WatchPhone(false)",
     "override fun onDestroy() {\n        v147CallSpeech.shutdown()\n        v124WatchPhone(false)")
+rep('        v124WatchPhone(f1130ActiveCall())\n        if(f1130ActiveCall()) {','        v124WatchPhone(f1130ActiveCall())\n        if(!f1130ActiveCall())v147CallSpeech.shutdown()\n        if(f1130ActiveCall()) {')
 rep('    @JavascriptInterface fun v135HasPendingCallNavigation(): Boolean =',
 '''    @JavascriptInterface fun v147SpeechSupported():Boolean = (activity as? MainActivity)?.v147SpeechSupported()==true
     @JavascriptInterface fun v147SpeechStart(owner:String,token:String,language:String,rate:Int,mixed:Boolean):Boolean =
