@@ -3325,40 +3325,9 @@ g.write_text(t.replace('versionName = "1.2.209"','versionName = "1.2.210"'))
 print('V149: bounded call and message connection operations; stale call cleanup; unchanged privacy and layout',flush=True)
 
 
-
-
-# V151 recovery: restore the 1.2.210 call implementation byte-for-byte.
-# Only expose a bounded, non-destructive startup connection recovery.
-p=Path('app/src/main/assets/index.html')
-s=p.read_text()
-a=s.index('(async function restoreLumzaSession(){')
-b=s.index('\n})();',a)+len('\n})();')
-old=s[a:b]
-assert old.count("const {data,error}=await sb.auth.getSession();")==1
-new=old.replace("const {data,error}=await sb.auth.getSession();","const {data,error}=await v19Deadline(sb.auth.getSession(),12000,'Session connection timed out');")
-new=new.replace("show('startupCard',false);show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);",
-"""const opening=$('startupCard');let bootDone=false;
- const waiting=()=>!bootDone&&$('authCard').classList.contains('hidden')&&$('profileCard').classList.contains('hidden')&&($('chatArea').classList.contains('hidden')||!!window.v25StartupOwner);
- const retry=()=>{if(bootDone)return;opening.querySelector('p').textContent='Connection not confirmed. Your account and messages are unchanged.';retryButton.hidden=false;opening.style.display='block';opening.classList.remove('hidden');};
- const retryButton=document.createElement('button');retryButton.type='button';retryButton.className='btn';retryButton.textContent='Retry connection';retryButton.hidden=true;retryButton.onclick=()=>location.reload();opening.append(retryButton);
- show('authCard',false);show('profileCard',false);if(!window.v25StartupOwner)show('chatArea',false);
- opening.style.display=window.v25StartupOwner?'none':'block';show('startupCard',!window.v25StartupOwner);
- const bootTimer=setTimeout(()=>{if(waiting())retry();},12500);""")
-new=new.replace("console.warn('LUMZA session restore failed:',e);\n  window.v25ClearStartup?.();",
-"""console.warn('LUMZA session restore failed:',e);
-  if(e?.message==='Session connection timed out'){retry();return;}
-  window.v25ClearStartup?.();""")
-new=new.replace("\n }\n})();","\n }finally{clearTimeout(bootTimer);if(retryButton.hidden||!waiting()){bootDone=true;opening.style.display='none';show('startupCard',false);}}\n})();")
-assert new!=old
-s=s[:a]+new+s[b:]
-# Bound refresh-token HTTP too, so a blocked refresh cannot retain the SDK
-# auth lock indefinitely. Preserve the stored session and existing auth checks.
-rep("if(method!=='GET'||!url.startsWith(SUPABASE_URL+'/rest/v1/'))return fetch(input,init);",
-    "if(!(method==='GET'&&url.startsWith(SUPABASE_URL+'/rest/v1/'))&&!url.startsWith(SUPABASE_URL+'/auth/v1/token'))return fetch(input,init);")
-for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
- if 'async function restoreLumzaSession' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
-p.write_text(s)
+# V152: restore exact pre-regression 1.2.210 application code.
+# Only release metadata changes so Android can update in place.
 t=g.read_text()
 assert t.count('versionName = "1.2.210"')==1
-g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.212"'))
-print('V151: restore stable 1.2.210 call code, bound startup and preserve account data',flush=True)
+g.write_text(t.replace('versionName = "1.2.210"','versionName = "1.2.213"'))
+print('V152: exact 1.2.210 code recovery; version metadata only',flush=True)
