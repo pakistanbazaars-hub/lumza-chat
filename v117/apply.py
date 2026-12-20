@@ -1383,3 +1383,83 @@ t=g.read_text()
 assert t.count('versionName = "1.2.194"')==1
 g.write_text(t.replace('versionName = "1.2.194"','versionName = "1.2.195"'))
 print('V134: host removal and end-all, open participant selection, exact waiting notification navigation',flush=True)
+
+
+# V135: direct notification-to-call navigation, without flashing the Chats list.
+# Only the trusted native pending-call route can activate the temporary gate.
+# Existing owner, biometric, hidden/blocked, preference and Accept/Reject
+# checks remain authoritative; never construct a call from notification text.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+gate_js=r"""
+(()=>{
+ const root=document.documentElement;
+ let started=0,exhausted=false,lastToken='';
+ const visibleCall=()=>{
+  for(const id of ['callOverlay','v65WaitingPage']){
+   const e=document.getElementById(id);
+   if(e&&!e.hidden&&!e.classList.contains('hidden')&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden')return true;
+  }
+  return false;
+ };
+ function sync(){
+  const bridge=window.LUMZAAndroid;
+  let intent=null,nativePending=false;
+  try{
+   nativePending=bridge?.v135HasPendingCallNavigation?.()===true;
+   intent=JSON.parse(bridge?.peekPendingCallAction?.()||'null');
+  }catch(_){}
+  const token=typeof intent?.token==='string'?intent.token:'';
+  const action=String(intent?.action||'').toLowerCase();
+  const pending=(nativePending||!!token)&&!/(reject|decline|dismiss)/.test(action);
+  if(!pending){started=0;exhausted=false;lastToken='';root.classList.remove('v135CallLaunch');return;}
+  if(token&&token!==lastToken){lastToken=token;started=0;exhausted=false;}
+  if(!started)started=Date.now();
+  if(Date.now()-started>45000)exhausted=true;
+  root.classList.toggle('v135CallLaunch',!exhausted&&!visibleCall());
+ }
+ window.v135SyncCallLaunch=sync;
+ sync();
+ document.addEventListener('DOMContentLoaded',sync,{once:true});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
+ window.addEventListener('pageshow',sync);
+ window.addEventListener('focus',sync);
+ setInterval(()=>{if(!document.hidden)sync();},200);
+})();
+"""
+gate_css=r"""
+html.v135CallLaunch #chatsView,html.v135CallLaunch #userList{visibility:hidden!important;pointer-events:none!important}
+html.v135CallLaunch #chatsView::after{content:'Opening call…';visibility:visible!important;position:fixed;inset:0;display:grid;place-items:center;background:var(--bg,#102a33);color:var(--text,#fff);font-size:17px;pointer-events:none}
+html.v135CallLaunch #callOverlay:not(.hidden),html.v135CallLaunch #v65WaitingPage:not(.hidden){visibility:visible!important;pointer-events:auto!important}
+"""
+# Install in the initial document head, rather than after the main Chats render.
+s,n=re.subn(r'(?i)(<head\b[^>]*>)',lambda m:m.group(1)+'\n<style id="v135CallLaunchStyle">'+gate_css+'</style>\n<script id="v135CallLaunchGate">'+gate_js+'</script>\n',s,count=1)
+assert n==1,'Expected document head'
+rep("window.LUMZAAndroidCallIntentReady=()=>{\n void processPendingNativeCallAction();","window.LUMZAAndroidCallIntentReady=()=>{\n window.v135SyncCallLaunch?.();\n void processPendingNativeCallAction();")
+rep("bridge.completePendingCallAction(intent.token);};","bridge.completePendingCallAction(intent.token);window.v135SyncCallLaunch?.();};")
+# Start the existing preference check concurrently with the call-row query.
+rep("if(reveal()){done();return;}","""if(reveal()){done();return;}
+  const v135PreferenceTask=Promise.resolve(sb.from('lumza_profiles').select('incoming_calls_enabled').eq('user_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(4500))).catch(error=>({error}));""")
+rep("const {data:pref,error:prefError}=await sb.from('lumza_profiles').select('incoming_calls_enabled').eq('user_id',owner).maybeSingle().abortSignal(AbortSignal.timeout(4500));","const {data:pref,error:prefError}=await v135PreferenceTask;")
+# The authorized overlay replaces the transition immediately, not on the next poll.
+rep("overlay.classList.remove('hidden');\n  // Ordinary menus","overlay.classList.remove('hidden');\n  document.documentElement.classList.remove('v135CallLaunch');\n  // Ordinary menus")
+rep("if(v65WaitingShow(call)&&document.getElementById('v65WaitingPage')){done();return;}","if(v65WaitingShow(call)&&document.getElementById('v65WaitingPage')){document.documentElement.classList.remove('v135CallLaunch');done();return;}")
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'v135SyncCallLaunch' in raw or 'v135PreferenceTask' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+
+p=Path('app/src/main/java/com/lumza/app/MainActivity.kt')
+s=p.read_text()
+# This boolean exposes no identity or call content and is trusted-page-only.
+rep("    override fun onWindowFocusChanged","""    fun v135HasPendingCallNavigation(): Boolean =
+        f1092TrustedPage && getSharedPreferences(PREFS_NAME, MODE_PRIVATE).contains("pending_call_id")
+
+    override fun onWindowFocusChanged""")
+rep("    @Synchronized @JavascriptInterface fun v128DocBegin(","""    @JavascriptInterface fun v135HasPendingCallNavigation(): Boolean =
+        (activity as? MainActivity)?.v135HasPendingCallNavigation() == true
+    @Synchronized @JavascriptInterface fun v128DocBegin(""")
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.195"')==1
+g.write_text(t.replace('versionName = "1.2.195"','versionName = "1.2.196"'))
+print('V135: hide intermediate chat list for verified notification launch, overlap call permission lookup; preserve existing call UI and signing',flush=True)
