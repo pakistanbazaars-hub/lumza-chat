@@ -1812,3 +1812,18 @@ t=g.read_text()
 assert t.count('versionName = "1.2.198"')==1
 g.write_text(t.replace('versionName = "1.2.198"','versionName = "1.2.199"'))
 print('V138 step 3: immediate pending feedback, bounded initial privacy lookup, unchanged confirmed ticks and retry IDs',flush=True)
+
+
+# V139: show the front-camera preview in natural, face-to-face orientation.
+# The user's anatomical right appears on the viewer's left, as in the
+# transmitted video. Remove the previous horizontal preview reflection only.
+# Remote feeds, rear camera, screen sharing, PiP placement and signaling stay unchanged.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep('video.v136FrontPreview{scale:-1 1!important}',
+    'video.v136FrontPreview{scale:1 1!important}')
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.199"')==1
+g.write_text(t.replace('versionName = "1.2.199"','versionName = "1.2.200"'))
+print('V139: natural face-to-face front-camera preview for both peers, no transmitted-video flip',flush=True)
