@@ -1312,3 +1312,74 @@ t=g.read_text()
 assert t.count('versionName = "1.2.193"')==1
 g.write_text(t.replace('versionName = "1.2.193"','versionName = "1.2.194"'))
 print('V133: independent bounded code-state request; preserve draft and existing access checks',flush=True)
+
+
+# V134: align conference client with the live host-authorized conference RPC.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+rep("Select LUMZA contacts. Up to 6 participants including you.","Select LUMZA contacts to invite. You can add more during the call.")
+rep("const max=()=>Math.max(0,6-(s?s.members.filter(m=>m.state==='joined'||m.state==='invited').length:source?2:1));","const max=()=>Infinity;")
+rep("if(group&&!s&&c.length<=max())for(const u of c)selected.add(u.user_id);","// Select contacts explicitly; do not invite the entire group automatically.\n ")
+rep("if(input.checked&&selected.size>=max()){input.checked=false;status.textContent='Only '+max()+' additional contacts can be selected.';return;}","")
+rep("owner,stream,config,members:r.members||[],peers:new Map()","owner,host:r.host_id||null,stream,config,members:r.members||[],peers:new Map()")
+rep("head.append(s.title,s.clock,btn('＋ Add call',()=>void picker(s.kind,s.group,s),'f1081Green'));","""s.manage=btn('Participants',()=>v134Manage(s));s.manage.hidden=s.host!==s.owner;
+ head.append(s.title,s.clock,btn('＋ Add call',()=>void picker(s.kind,s.group,s),'f1081Green'),s.manage);""")
+rep("controls.append(spk,btn('End',()=>void stop(s,true),'f1081Red'));","controls.append(spk,btn('Leave',()=>{if(confirm('Leave this call?'))void stop(s,true);},'f1081Red'));")
+rep("function apply(s,r){if(!live(s)||r.id!==s.id)return;s.members=r.members||[];","function apply(s,r){if(!live(s)||r.id!==s.id)return;s.host=r.host_id||null;s.members=r.members||[];if(s.manage)s.manage.hidden=s.host!==s.owner;")
+rep("function paint(s){if(!live(s))return;","""function v134Manage(s){
+ if(!live(s)||s.host!==s.owner)return;
+ const d=dialog('Manage participants');const list=el('div','f1081Choices'),status=el('p','f1081Msg','Choose one participant to remove. The others stay connected.');
+ let busy=false;
+ async function change(action,id){
+  if(busy||!live(s)||s.host!==s.owner)return;
+  if(!confirm(action==='end_all'?'End the conference for everyone?':'Remove this participant only?'))return;
+  busy=true;for(const b of d.querySelectorAll('button'))b.disabled=true;
+  try{
+   // Serialize host mutations with sync so stale replies cannot resurrect a removed peer.
+   const until=Date.now()+6000;
+   while(live(s)&&s.busy&&Date.now()<until)await new Promise(resolve=>setTimeout(resolve,40));
+   if(!live(s)||s.host!==s.owner||s.busy)throw Error('Connection busy; try again.');
+   s.busy=true;
+   try{
+    const r=await rpc(action,s.id,{target:id,after:s.cursor});
+    if(!live(s))return;
+    if(action==='end_all'){close(d);await stop(s,false);return;}
+    s.out=s.out.filter(x=>x.to!==id);
+    apply(s,r);close(d);
+   }finally{s.busy=false;}
+  }catch(e){if(d.open){status.textContent=e.message||'Could not update participants';for(const b of d.querySelectorAll('button'))b.disabled=false;}}
+  finally{busy=false;}
+ }
+ for(const m of s.members.filter(m=>m.user_id!==s.owner&&['joined','invited'].includes(m.state))){
+  const row=el('div','f1081Choice');row.append(el('span','',name(m)+' · '+(m.state==='joined'?'Joined':'Ringing')),btn('Remove',()=>void change('remove',m.user_id),'f1081Red'));list.append(row);
+ }
+ if(!list.children.length)list.append(el('p','','No other participants yet.'));
+ d.append(list,status,btn('End for everyone',()=>void change('end_all',null),'f1081Red'),btn('Close',()=>close(d)));
+}
+function paint(s){if(!live(s))return;""")
+# The exact notification's verified call takes precedence over a different waiting call.
+rep("if(current()&&sameAction()&&p?.incoming_calls_enabled!==false)v65WaitingShow(call);\n   }done();return;","""if(!current()||!sameAction()){f1128Retry();return;}
+    if(p?.incoming_calls_enabled===false){done();return;}
+    if(v65WaitingDecision){f1128Retry();return;}
+    if(v65Waiting&&v65Waiting.id!==call.id)v65WaitingClose();
+    if(v65WaitingShow(call)&&document.getElementById('v65WaitingPage')){done();return;}
+    f1128Retry();return;
+   }f1128Retry();return;""")
+# A notification may arrive while a different call is still connecting. Retry
+# only within the existing freshness window instead of marking it handled.
+s+='''
+<style id="v134ConferenceScroll">
+#f1081Room[data-v107-layout] .f1081Strip{overflow-y:auto!important;overscroll-behavior:contain}
+#f1081Room[data-v107-layout="grid"] .f1081Strip{grid-auto-rows:minmax(95px,1fr)!important}
+#f1081Room[data-v107-layout="single"] .f1081Strip,#f1081Room[data-v107-layout="double"] .f1081Strip{grid-auto-rows:minmax(95px,1fr)!important}
+#f1081Room .f1081Head{flex-wrap:wrap!important}
+#f1081Room .f1081Head button[hidden]{display:none!important}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if 'function v134Manage' in raw or 'v117CallIntent' in raw:subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.194"')==1
+g.write_text(t.replace('versionName = "1.2.194"','versionName = "1.2.195"'))
+print('V134: host removal and end-all, open participant selection, exact waiting notification navigation',flush=True)
