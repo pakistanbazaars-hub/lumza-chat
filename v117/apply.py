@@ -2349,3 +2349,285 @@ t=g.read_text()
 assert t.count('versionName = "1.2.205"')==1
 g.write_text(t.replace('versionName = "1.2.205"','versionName = "1.2.206"'))
 print('V145: explicit waiting and answer acknowledgement; bounded priority lookup, unchanged message-code privacy',flush=True)
+
+
+
+# V146: common dual-call UI, fast in-band hold signalling with DB fallback,
+# and coordinated conference cutover. No chat, auth, signing, or schema edits.
+p=Path('app/src/main/assets/index.html')
+s=p.read_text()
+# A primary call ending must not stop the microphone foreground service or
+# reset Android audio routing while another call or conference still uses it.
+rep("try{window.LUMZAAndroid?.v56CallMedia?.(endedOwner||'','');}catch(e){console.warn('Active call cleanup',e);}",
+    "try{if(!window.v146KeepMedia?.())window.LUMZAAndroid?.v56CallMedia?.(endedOwner||'','');}catch(e){console.warn('Active call cleanup',e);}")
+rep("try{window.LUMZAAndroid?.f1073ResetAudio?.();}catch(_){}f1073ResetUI();}",
+    "try{if(!window.v146KeepMedia?.())window.LUMZAAndroid?.f1073ResetAudio?.();}catch(_){}f1073ResetUI();}")
+rep("if(endedId&&(wasConnected||message==='Call ended'||message==='Call rejected'))v21PlayEndCue(endedId,endedOwner);",
+    "if(endedId&&!window.v146KeepMedia?.()&&(wasConnected||message==='Call ended'||message==='Call rejected'))v21PlayEndCue(endedId,endedOwner);")
+rep("try{window.v54CalculatorCallEnded?.();}catch(e){console.warn('Calculator call return',e);}",
+    "try{if(!window.v146KeepMedia?.())window.v54CalculatorCallEnded?.();}catch(e){console.warn('Calculator call return',e);}")
+# Direct peer connections negotiate a small ordered control channel. Existing
+# server-authorized signal remains the fallback for old clients/closed channels.
+rep("const pc=peer;peer.ontrack=e=>{if(pc!==peer||!remoteStream)return;",
+    """const pc=peer;
+ window.v146BindHold?.(pc,!activeCall,payload=>{
+  if(peer===pc&&activeCall&&me?.id)window.v124RemoteHold?.({call_id:activeCall.id,sender_id:activeCall.otherUserId,recipient_id:me.id,payload});
+ });
+ peer.ontrack=e=>{if(pc!==peer||!remoteStream)return;""")
+rep("function announce(st){\n  if(!current(st)||st.sendPending)return;",
+    """function announce(st){
+  if(!current(st))return;
+  window.v146SendHold?.(peer,{v124SystemHold:true,held:!!(st.local||st.manual),seq:st.seq});
+  if(st.sendPending)return;""")
+rep("s.pc=new RTCPeerConnection(config);const pc=s.pc;",
+    """s.pc=new RTCPeerConnection(config);const pc=s.pc;
+   window.v146BindHold?.(pc,false,p=>{
+    if(live(s)&&Number.isSafeInteger(p.seq)&&p.seq>s.remoteSeq&&typeof p.held==='boolean'){s.remoteSeq=p.seq;s.remoteHold=p.held;applyMedia(s);}
+   });""")
+rep("const seq=++s.seq,held=!!(s.manual||s.systemHold);",
+    "const seq=++s.seq,held=!!(s.manual||s.systemHold);\n  window.v146SendHold?.(s.pc,{v124SystemHold:true,held,seq});")
+# Avoid re-reading every historical signal once realtime is subscribed.
+rep("const [row,signals]=await Promise.all([v29ReadCall(s.id),sb.from('lumza_call_signals').select('*').eq('call_id',s.id).eq('recipient_id',s.owner).limit(512).abortSignal(AbortSignal.timeout(4500))]);",
+    """const recovery=!s.realtime||Date.now()-(s.lastRecovery||0)>6000;
+   if(recovery)s.lastRecovery=Date.now();
+   const [row,signals]=await Promise.all([v29ReadCall(s.id),recovery?sb.from('lumza_call_signals').select('*').eq('call_id',s.id).eq('recipient_id',s.owner).limit(512).abortSignal(AbortSignal.timeout(8000)):Promise.resolve({data:[]})]);""")
+rep("}).subscribe(()=>void poll(s));\n   s.poll=setInterval(()=>tick(s),1000);tick(s);",
+    "}).subscribe(status=>{s.realtime=status==='SUBSCRIBED';s.lastRecovery=0;void poll(s);});\n   s.poll=setInterval(()=>tick(s),1800);tick(s);")
+# Use one integrated call screen for both sessions. The original single-call UI
+# remains untouched until there are two calls, and remains underneath for its
+# existing WebRTC controls. No floating banner is created.
+old=s.index(" function build(s){\n  const root=document.createElement('section');root.id='v144Second';")
+end=s.index(" function toggle(s,kind){",old)
+s=s[:old]+r'''
+ function v146Icon(name){
+  const paths={swap:'M4 7h15l-4-4M20 17H5l4 4M19 7l-4 4M5 17l4-4',merge:'M16 21v-3a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v3M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-3a4 4 0 0 0-3-3.9M16 2a4 4 0 0 1 0 8',add:'M16 21v-3a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v3M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6',mic:'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',camera:'M3 5h12v14H3zM15 10l6-4v12l-6-4',speaker:'M3 9v6h4l5 4V5L7 9zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',end:'M3 15c0-6 18-6 18 0v3h-5v-4H8v4H3z',person:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 22v-2a8 8 0 0 1 16 0v2',pause:'M9 5v14M15 5v14'};
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.person);svg.append(path);return svg;
+ }
+ function v146Control(icon,label,fn){
+  const b=button('',fn),circle=document.createElement('span'),caption=document.createElement('span');b.className='v146Control';circle.className='v146Circle';caption.className='v146Label';caption.textContent=label;circle.append(v146Icon(icon));b.append(circle,caption);b.setAttribute('aria-label',label);b.v146Label=caption;return b;
+ }
+ function v146Label(b,label){b.v146Label.textContent=label;b.setAttribute('aria-label',label);}
+ function v146Time(ms){const n=Math.max(0,Math.floor(ms/1000));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
+ function v146Video(v,stream,visible){if(v.srcObject!==stream)v.srcObject=stream||null;v.hidden=!visible;if(visible&&v.paused)v.play().catch(()=>{});}
+ function v146HasVideo(stream){return !!stream?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled&&!t.muted);}
+ function build(s){
+  const root=document.createElement('section');root.id='v144Second';root.className='v146Dual';root.setAttribute('role','dialog');root.setAttribute('aria-label','LUMZA call');
+  const header=document.createElement('header');header.className='v146Head';const status=document.createElement('span');status.setAttribute('role','status');status.className='v146Status';const clock=document.createElement('span');clock.className='v146Clock';header.append(status,clock);
+  const h=document.createElement('h2'),kind=document.createElement('span');kind.className='v146Kind';
+  const remote=document.createElement('video'),local=document.createElement('video'),audio=document.createElement('audio');
+  for(const v of [remote,local]){v.autoplay=true;v.playsInline=true;v.muted=true;}
+  remote.className='v144Remote';local.className='v144Local';audio.autoplay=true;audio.playsInline=true;audio.srcObject=s.incoming;s.audio=audio;
+  const previews=document.createElement('div');previews.className='v144Previews';const avatar=document.createElement('div');avatar.className='v146Avatar';avatar.append(v146Icon('person'));previews.append(avatar,remote,local);
+  const hold=document.createElement('div');hold.className='v146Hold';const holdIcon=document.createElement('span');holdIcon.className='v146HoldIcon';holdIcon.append(v146Icon('pause'));const holdText=document.createElement('div');const heldName=document.createElement('strong'),heldState=document.createElement('small');heldState.textContent='On hold';holdText.append(heldName,heldState);const heldClock=document.createElement('span');heldClock.className='v146Clock';hold.append(holdIcon,holdText,heldClock);
+  const controls=document.createElement('div');controls.className='v144Controls';
+  const swap=v146Control('swap','Swap',()=>swapCalls(s)),merge=v146Control('merge','Merge',()=>void requestMerge()),add=v146Control('add','Add call',()=>void requestMerge(true));
+  const first=()=>s.selected==='first'&&primary(s);
+  const mic=v146Control('mic','Mute',()=>{if(first())$id('f1055Mute')?.click();else toggle(s,'audio');paint(s);});
+  const cam=v146Control('camera','Camera',()=>{if(first())$id('f1055Camera')?.click();else cameraMenu(s);});
+  const spk=v146Control('speaker','Speaker',()=>{try{const n=window.LUMZAAndroid;if(n?.f1073Speaker){const next=n.v62AudioRoute?.()!=='Speaker';n.f1073Speaker(next);}}catch(_){}paint(s);});
+  const end=v146Control('end','End call',()=>{if(first()){void finishCall('ended',true);}else void closeSecond(s,true);});end.classList.add('v146End');
+  controls.append(swap,merge,add,mic,cam,spk);
+  root.append(header,h,kind,previews,hold,audio,controls,end);document.body.append(root);
+  Object.assign(s,{root,swap,merge,add,mic,cam,spk,remote,local,previews,avatar,status,clock,h,kind,hold,heldName,heldClock});paint(s);
+ }
+ function paint(s){
+  if(!live(s)||!s.root)return;
+  const inRoom=!!room(),hasPrimary=!!primary(s),first=hasPrimary&&s.selected==='first';
+  s.root.hidden=inRoom;
+  const currentCall=first?activeCall:s,other=first?s:activeCall;
+  const stream=first?localStream:s.stream,incoming=first?remoteStream:s.incoming,pc=first?peer:s.pc;
+  const connected=pc?.connectionState==='connected'||['connected','completed'].includes(pc?.iceConnectionState);
+  const held=first?!!window.v124Held?.():!!effective(s);
+  s.status.textContent=held?'On hold':connected?'Connected':s.accepted?'Connecting…':'Answering…';
+  s.status.dataset.state=held?'hold':connected?'connected':'connecting';
+  s.h.textContent=callName(currentCall.otherUserId);s.kind.textContent=currentCall.callType==='video'?'Video call':'Audio call';
+  const secondTime=v146Time(Date.now()-s.started),firstTime=$id('f1055Timer')?.textContent||'00:00';
+  s.clock.textContent=first?firstTime:secondTime;s.heldClock.textContent=first?secondTime:firstTime;
+  s.hold.hidden=!hasPrimary;s.heldName.textContent=other?callName(other.otherUserId):'';
+  s.swap.hidden=!hasPrimary;s.merge.hidden=!hasPrimary;s.add.hidden=!hasPrimary;s.swap.disabled=!s.accepted||s.merging;s.merge.disabled=!s.accepted||s.merging;s.add.disabled=s.merge.disabled;
+  v146Label(s.merge,s.merging?'Merging…':'Merge');
+  s.mic.disabled=held;s.cam.disabled=held;s.cam.hidden=currentCall.callType!=='video';
+  const on=k=>first?!!stream?.getTracks().some(t=>t.kind===k&&t.enabled):!!stream?.getTracks().some(t=>t.kind===k&&s.preferences.get(t)!==false);
+  v146Label(s.mic,on('audio')?'Mute':'Unmute');s.mic.classList.toggle('v146Active',!on('audio'));
+  v146Label(s.cam,on('video')?'Camera':'Camera off');s.cam.classList.toggle('v146Active',!on('video'));
+  try{s.spk.classList.toggle('v146Active',window.LUMZAAndroid?.v62AudioRoute?.()==='Speaker');}catch(_){}
+  const video=currentCall.callType==='video',remoteOn=video&&!held&&v146HasVideo(incoming);
+  s.previews.classList.toggle('v146AudioOnly',!video);s.avatar.hidden=remoteOn;
+  v146Video(s.remote,incoming,remoteOn);v146Video(s.local,stream,video&&!held&&on('video'));
+ }
+'''+s[end:]
+# Immediately switch existing streams, without waiting for a backend round trip.
+rep("localHold(s,true);\n   window.v144PrimaryHold(false);s.selected='first';",
+    "localHold(s,true);\n   s.selected='first';window.v144PrimaryHold(false);")
+rep("async function requestMerge(){\n  const s=second;",
+    "async function requestMerge(addAfter=false){\n  const s=second;")
+rep("s.merging=true;paint(s);\n  try{await window.v144MergeDirect",
+    "s.merging=true;s.addAfterMerge=!!addAfter;paint(s);\n  try{await window.v144MergeDirect")
+rep("{id:s.id,otherUserId:s.otherUserId,callType:s.callType});}\n  catch(e)",
+    "{id:s.id,otherUserId:s.otherUserId,callType:s.callType,addAfterMerge:s.addAfterMerge});}\n  catch(e)")
+# Pass both source IDs before the first peer is built, instead of attaching
+# secondary metadata after openRoom has already started its initial sync.
+rep("openRoom(r,stream,config,owner);if(secondary&&conf){conf.v144Secondary=secondary;conf.v144SecondaryDone=false;}stream=null;",
+    "openRoom(r,stream,config,owner,secondary);stream=null;")
+rep("function openRoom(r,stream,config,owner){",
+    "function openRoom(r,stream,config,owner,secondary=null){")
+rep("handoff:false,tiles:new Map()};conf=s;",
+    "handoff:false,tiles:new Map(),v144Secondary:secondary,v144SecondaryDone:false,v146Staged:!!r.source_call,v146Committed:false,v146Ready:false,v146ReadyKey:'',v146MediaBusy:false};conf=s;")
+# Conference audio is silent locally while the direct source call still exists.
+rep("audio.muted=s.sourcePeer===id&&activeCall?.id===s.source||s.v144Secondary?.otherUserId===id&&!s.v144SecondaryDone;",
+    "audio.muted=s.v146Staged&&!s.v146Committed;")
+rep("s.peers.set(id,p);\n for(const t of s.stream.getTracks())",
+    """s.peers.set(id,p);
+ v146BindConference(s,id,p);
+ for(const t of s.stream.getTracks())""")
+# Both endpoints use authenticated WebRTC peer channels to prove that the
+# entire joined conference mesh is ready. Never end just one source early.
+a=s.index("async function handoff(s,id,p){")
+b=s.index("function dropPeer(s,id){",a)
+s=s[:a]+r'''
+function v146Key(s){return s.members.filter(m=>m.state==='joined').map(m=>m.user_id).sort().join(',');}
+function v146Send(p,data){try{if(p.control?.readyState==='open'){p.control.send(JSON.stringify(data));return true;}}catch(_){}return false;}
+function v146BindConference(s,id,p){
+ const attach=ch=>{
+  if(ch.label!=='lumza-conference-ready-v1'||!live(s)){try{ch.close();}catch(_){}return;}
+  p.control=ch;ch.onopen=()=>void v146MediaCheck(s);ch.onmessage=e=>{
+   if(!live(s)||s.peers.get(id)!==p||typeof e.data!=='string'||e.data.length>16000)return;
+   let d;try{d=JSON.parse(e.data);}catch(_){return;}
+   if(d?.type==='ready'&&typeof d.key==='string'&&typeof d.ready==='boolean'&&typeof d.video==='boolean'){
+    p.report={key:d.key,ready:d.ready,video:d.video,at:Date.now()};void v146MediaCheck(s);return;
+   }
+   if(d?.type==='commit'&&id===s.host&&typeof d.key==='string'&&d.key===v146Key(s)&&s.v146Ready&&s.v146ReadyKey===d.key&&s.v146Staged&&!s.v146Committed){
+    v146Commit(s);
+   }
+  };
+ };
+ if(p.offerer)attach(p.pc.createDataChannel('lumza-conference-ready-v1',{ordered:true}));
+ else p.pc.ondatachannel=e=>attach(e.channel);
+}
+async function v146MediaCheck(s){
+ if(!live(s)||s.v146MediaBusy||s.v146Committed)return;s.v146MediaBusy=true;
+ try{
+  const joined=s.members.filter(m=>m.state==='joined').map(m=>m.user_id),key=v146Key(s),ids=joined.filter(id=>id!==s.owner);
+  const results=await Promise.all(ids.map(async id=>{
+   const p=s.peers.get(id);if(!p||p.pc.connectionState!=='connected'||p.control?.readyState!=='open'||!p.report||p.report.key!==key)return false;
+   try{let audio=false,video=false;const stats=await p.pc.getStats();
+    stats.forEach(x=>{if(x.type!=='inbound-rtp'||x.isRemote)return;const kind=x.kind||x.mediaType;if(kind==='audio'&&x.packetsReceived>0)audio=true;if(kind==='video'&&(x.framesDecoded>0||x.packetsReceived>0))video=true;});
+    return audio&&(!p.report.video||video);
+   }catch(_){return false;}
+  }));
+  if(!live(s)||key!==v146Key(s))return;
+  s.v146Ready=ids.length>0&&results.every(Boolean);s.v146ReadyKey=key;
+  const video=s.kind==='video'&&s.stream.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled);
+  for(const p of s.peers.values())v146Send(p,{type:'ready',key,ready:s.v146Ready,video});
+  if(s.v146Staged&&s.owner===s.host&&s.v146Ready&&joined.length>=3&&joined.includes(s.sourcePeer)&&(!s.v144Secondary||joined.includes(s.v144Secondary.otherUserId))&&ids.every(id=>{
+   const p=s.peers.get(id);return p?.report?.key===key&&p.report.ready&&Date.now()-p.report.at<9000&&p.control?.readyState==='open';
+  })){
+   // Send commit only after all source participants and every joined peer
+   // confirm real incoming media for the same membership snapshot.
+   if(ids.every(id=>v146Send(s.peers.get(id),{type:'commit',key})))v146Commit(s);
+  }
+ }finally{s.v146MediaBusy=false;}
+}
+function v146Commit(s){
+ if(!live(s)||s.v146Committed)return;s.v146Committed=true;s.handoff=true;s.v144SecondaryDone=true;
+ for(const p of s.peers.values()){p.audio.muted=false;p.audio.play().catch(()=>{});}
+ if(s.v144Secondary)window.v144ConferenceHandoff?.(s.v144Secondary.id);
+ if(activeCall?.id===s.source)void finishCall('ended',true);
+ try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,s.kind);window.LUMZAAndroid?.v62AutoAudio?.(String(s.id),s.kind);}catch(_){}
+ s.status.textContent='Conference connected';paint(s);
+ if(s.v144Secondary?.addAfterMerge&&s.owner===s.host)void picker(s.kind,s.group,s);
+}
+async function handoff(s,id,p){if(live(s)&&!s.v146Committed)void v146MediaCheck(s);}
+'''+s[b:]
+# Do not unmute a staged conference before commit. A peer added after commit
+# uses the normal independent media path.
+rep("if(activeCall?.id!==s.source&&p.audio.muted&&!(s.v144Secondary?.otherUserId===id&&!s.v144SecondaryDone)){",
+    "if((!s.v146Staged||s.v146Committed)&&p.audio.muted){")
+rep("s.status.textContent=connected?connected+' participant'+(connected===1?'':'s')+' connected':s.members.some(x=>x.state==='invited')?'Waiting for participants…':'Connecting media…';paint(s);",
+    "s.status.textContent=s.v146Staged&&!s.v146Committed?(s.members.some(x=>x.state==='invited')?'Waiting for participants…':'Connecting conference…'):connected?connected+' participant'+(connected===1?'':'s')+' connected':s.members.some(x=>x.state==='invited')?'Waiting for participants…':'Connecting media…';paint(s);")
+rep("if(s.source&&!s.handoff&&activeCall?.id===s.source&&Date.now()-s.started>35000)s.status.textContent='Original call is still connected. End conference to return to it.';",
+    """if(!s.v146Committed)void v146MediaCheck(s);
+ if(s.v146Staged&&!s.v146Committed&&Date.now()-s.started>75000&&!s.v146Aborting){
+  s.v146Aborting=true;
+  if(s.owner===s.host)void rpc('end_all',s.id).catch(()=>{});
+  void stop(s,s.owner!==s.host,'Conference could not connect. Original calls retained.');
+ }""")
+# Pace sync requests; don't flood the room row while ICE/media negotiations run.
+rep("s.poll=setInterval(()=>{if(s.out.length||[...s.peers.values()].some(p=>p.pc.connectionState!=='connected'))void sync(s);else if(Date.now()-s.lastGood>=1100)void sync(s);},550);",
+    "s.poll=setInterval(()=>{const connecting=s.v146Staged&&!s.v146Committed||[...s.peers.values()].some(p=>p.pc.connectionState!=='connected');if(s.out.length||Date.now()-s.lastGood>=(connecting?1400:4000))void sync(s);},700);")
+rep("const {data:r,error}=await sb.rpc('lumza_f1081_conference',{p_action:action,p_room:id,p_data:data});",
+    "const {data:r,error}=await sb.rpc('lumza_f1081_conference',{p_action:action,p_room:id,p_data:data}).abortSignal(AbortSignal.timeout(35000));")
+rep("Date.now()-s.lastGood>25000){await stop(s,true,e.message||'Conference disconnected');}",
+    "s.fail>=3&&Date.now()-s.lastGood>65000){await stop(s,true,e.message||'Conference disconnected');}")
+rep("}else{s.status.textContent='Reconnecting…';}}finally{s.busy=false;}}",
+    "}else{s.status.textContent='Reconnecting…';}}finally{s.busy=false;if(live(s)&&s.out.length)setTimeout(()=>void sync(s),150);}}")
+rep("},1800);document.addEventListener('visibilitychange',()=>{if(!document.hidden){void inbox();if(conf)void sync(conf);}});",
+    "},3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){void inbox();if(conf)void sync(conf);}});")
+# Do not leave native audio in conference mode if all sessions have ended.
+rep("if(!activeCall){try{window.LUMZAAndroid?.f1073ResetAudio?.();}catch(_){}}close(pickerDialog);",
+    "if(!activeCall&&!window.v144HasSecond?.()){try{window.LUMZAAndroid?.v56CallMedia?.(s.owner,'');window.LUMZAAndroid?.f1073ResetAudio?.();}catch(_){}}close(pickerDialog);")
+v146_js=r"""
+(()=>{
+ const channels=new WeakMap();
+ window.v146BindHold=(pc,offerer,receive)=>{
+  const attach=ch=>{
+   if(ch.label!=='lumza-hold-v1'){return;}
+   channels.set(pc,ch);ch.onmessage=e=>{
+    if(typeof e.data!=='string'||e.data.length>256)return;
+    let p;try{p=JSON.parse(e.data);}catch(_){return;}
+    if(p?.v124SystemHold===true&&typeof p.held==='boolean'&&Number.isSafeInteger(p.seq)&&p.seq>0)receive(p);
+   };
+  };
+  try{if(offerer)attach(pc.createDataChannel('lumza-hold-v1',{ordered:true}));else pc.addEventListener('datachannel',e=>attach(e.channel));}catch(_){}
+ };
+ window.v146SendHold=(pc,p)=>{try{const ch=channels.get(pc);if(ch?.readyState==='open'){ch.send(JSON.stringify(p));return true;}}catch(_){}return false;};
+ window.v146KeepMedia=()=>!!window.v144HasSecond?.()||!!window.f1081Conference?.state;
+})();
+"""
+s+='\n<script id="v146HoldTransport">'+v146_js+'</script>'
+s+=r'''
+<style id="v146UnifiedCallStyle">
+#v144Second.v146Dual{background:#101b21;inset:0;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px);gap:8px;justify-content:flex-start;align-items:stretch;overflow-y:auto;color:#f5f7fa}
+#v144Second .v146Head{display:flex;align-items:center;justify-content:space-between;min-height:25px}
+#v144Second .v146Status{font-size:13px;padding:5px 10px;border-radius:18px;background:#24333a;color:#d8e0e5;font-weight:700}
+#v144Second .v146Status[data-state=connected]{background:#153a2d;color:#75e6a5}
+#v144Second .v146Status[data-state=hold]{background:#493c26;color:#ffd07b}
+#v144Second .v146Clock{font-size:13px;font-variant-numeric:tabular-nums;color:#dbe4e8}
+#v144Second h2{margin:0;font-size:23px;line-height:1.2;overflow-wrap:anywhere}
+#v144Second .v146Kind{font-size:12px;color:#a9bec7}
+#v144Second .v144Previews{flex:1 1 150px;min-height:110px;max-height:52vh;border-radius:16px;background:#15262d;display:flex;align-items:center;justify-content:center;position:relative}
+#v144Second .v144Previews.v146AudioOnly{min-height:70px;max-height:120px;background:transparent}
+#v144Second .v146Avatar{border-radius:50%;background:#31474f;color:#cbdce0;width:72px;height:72px;display:grid;place-items:center}
+#v144Second .v146Avatar svg{width:44px;height:44px}
+#v144Second .v144Remote{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+#v144Second .v144Local{width:26%;max-height:42%;top:8px;right:8px;border:1px solid #78949b;border-radius:10px}
+#v144Second .v146Hold{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:12px;background:#23343c;min-height:42px;flex:0 0 auto}
+#v144Second .v146HoldIcon{width:28px;height:28px;display:grid;place-items:center;color:#edc174}
+#v144Second .v146HoldIcon svg{width:23px;height:23px}
+#v144Second .v146Hold>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+#v144Second .v146Hold strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#v144Second .v146Hold small{font-size:11px;color:#e2bd79}
+#v144Second .v144Controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:3px 0;flex:0 0 auto}
+#v144Second .v146Control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px 0;background:none;border:0;min-height:58px;min-width:0;color:#f5f7fa;box-shadow:none;font-weight:600;touch-action:manipulation}
+#v144Second .v146Circle{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#30454e;flex:none}
+#v144Second .v146Circle svg{width:23px;height:23px}
+#v144Second .v146Label{font-size:11px;line-height:1.15;white-space:nowrap}
+#v144Second .v146Active .v146Circle{background:#24734c}
+#v144Second .v146End{align-self:center;min-height:0;flex:0 0 auto}
+#v144Second .v146End .v146Circle{width:112px;height:42px;border-radius:26px;background:#d52d43}
+#v144Second .v146End .v146Label{font-size:12px}
+#v144Second [hidden]{display:none!important}
+#v144HeldBanner{display:none!important}
+#f1081Room .f1081Head{padding:8px 10px!important;gap:7px!important}
+#f1081Room .f1081Head button,#f1081Room .f1081Controls button{border-radius:22px!important;min-height:42px!important;padding:8px 12px!important}
+#f1081Room .f1081Tile{border-radius:14px!important;overflow:hidden!important}
+@media(max-height:580px){#v144Second.v146Dual{gap:4px;padding-top:6px;padding-bottom:6px}#v144Second .v144Previews{min-height:65px}#v144Second .v146Control{min-height:45px}#v144Second .v146Circle{width:34px;height:34px}#v144Second .v146Circle svg{width:19px;height:19px}#v144Second .v146Hold{min-height:30px;padding:5px 10px}#v144Second .v146End .v146Circle{height:34px}}
+</style>
+'''
+for raw in re.findall(r'<script(?:\s[^>]*?)?>([\s\S]*?)</script\s*>',s,re.I):
+ if any(k in raw for k in ('v146BindConference','v146BindHold','v146Icon','v146KeepMedia','v146SendHold')):subprocess.run(['node','--check'],input=raw.encode(),check=True)
+p.write_text(s)
+t=g.read_text()
+assert t.count('versionName = "1.2.206"')==1
+g.write_text(t.replace('versionName = "1.2.206"','versionName = "1.2.207"'))
+print('V146: unified dual-call controls, in-band hold, all-party media-confirmed conference cutover',flush=True)
